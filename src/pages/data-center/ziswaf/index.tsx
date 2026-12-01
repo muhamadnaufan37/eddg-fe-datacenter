@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -8,29 +9,39 @@ import {
 import {
   FiAlertCircle,
   FiArrowLeft,
+  FiArrowRight,
   FiCheckCircle,
-  FiClock,
   FiCreditCard,
+  FiGift,
   FiHeart,
   FiLogOut,
+  FiMail,
   FiRefreshCw,
   FiShield,
-  FiX,
-  FiGift,
-  FiArrowRight,
+  FiUser,
 } from "react-icons/fi";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
   createDonation,
-  fetchDonation,
-  getRetryAfterSeconds,
   getZiswafErrorMessage,
   getZiswafStatusCode,
   type Donation,
-  type DonationStatus,
   type DonationType,
+  type EwalletProvider,
+  type PaymentMethod,
+  type PaymentMode,
+  type VaBank,
 } from "../../../services/ziswaf";
+import DonationTransactionModal from "./DonationTransactionModal";
+import PaymentMethodModal from "./PaymentMethodModal";
+import {
+  QRIS_MAX_AMOUNT,
+  clearLastDonationOrder,
+  formatNumberId,
+  formatRupiah,
+  rememberDonationOrder,
+} from "./formatters";
 
 const donationTypes: Array<{
   value: DonationType;
@@ -39,126 +50,29 @@ const donationTypes: Array<{
 }> = [
   {
     value: "sodakoh",
-    title: "sodakoh",
-    description: "Raih pahala melalui sodakoh online",
+    title: "Sodakoh",
+    description: "Raih pahala melalui sodakoh online kapan saja",
+  },
+  {
+    value: "infaq",
+    title: "Infaq",
+    description: "Salurkan infaq terbaik untuk program kebaikan",
+  },
+  {
+    value: "zakat",
+    title: "Zakat",
+    description: "Tunaikan kewajiban zakat dengan mudah & amanah",
+  },
+  {
+    value: "wakaf",
+    title: "Wakaf",
+    description: "Amal jariyah yang pahalanya terus mengalir",
   },
 ];
 
 const donationPresets = [
-  1_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000, 300_000, 500_000,
+  10_000, 20_000, 50_000, 75_000, 100_000, 200_000, 250_000, 500_000,
 ];
-
-const formatRupiah = (value: number | undefined) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value ?? 0);
-
-const statusClass: Record<DonationStatus, string> = {
-  processing:
-    "bg-blue-50 text-blue-700 ring-blue-600/20 dark:bg-blue-400/10 dark:text-blue-300 dark:ring-blue-400/20",
-  pending:
-    "bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20",
-  success:
-    "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/20",
-  expired:
-    "bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-700 dark:text-slate-300 dark:ring-slate-500/30",
-  failed:
-    "bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-400/10 dark:text-rose-300 dark:ring-rose-400/20",
-};
-
-const statusLabel: Record<DonationStatus, string> = {
-  processing: "Diproses",
-  pending: "Menunggu pembayaran",
-  success: "Berhasil",
-  expired: "Kedaluwarsa",
-  failed: "Gagal",
-};
-
-const StatusBadge = ({ status }: { status: DonationStatus }) => (
-  <span
-    className={`relative inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 ring-inset ${statusClass[status]}`}
-  >
-    {status === "pending" && (
-      <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-    )}
-    {status === "success" && <FiCheckCircle className="h-3 w-3" />}
-    {status === "processing" && (
-      <FiRefreshCw className="h-3 w-3 animate-spin" />
-    )}
-    {statusLabel[status]}
-  </span>
-);
-
-const PaymentStatusAnimation = ({ status }: { status: DonationStatus }) => {
-  if (status === "success") {
-    return (
-      <div className="relative flex h-28 items-center justify-center overflow-hidden rounded-2xl border border-emerald-200 bg-linear-to-br from-emerald-50 via-white to-teal-50 dark:border-emerald-800/60 dark:from-emerald-950/50 dark:via-slate-900 dark:to-teal-950/30">
-        <span className="absolute h-24 w-24 animate-ping rounded-full border border-emerald-300/50" />
-        <span className="absolute h-20 w-20 animate-pulse rounded-full bg-emerald-200/40 dark:bg-emerald-400/10" />
-        <span className="relative flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
-          <FiCheckCircle className="h-7 w-7" />
-        </span>
-        <div className="absolute inset-x-0 bottom-2 text-center">
-          <span className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-            PEMBAYARAN BERHASIL
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  if (status === "failed" || status === "expired") {
-    const isExpired = status === "expired";
-    return (
-      <div className={`relative flex h-28 items-center justify-center overflow-hidden rounded-2xl border ${
-        isExpired
-          ? "border-slate-200 bg-linear-to-br from-slate-50 via-white to-slate-100 dark:border-slate-700 dark:from-slate-800 dark:via-slate-900 dark:to-slate-800"
-          : "border-rose-200 bg-linear-to-br from-rose-50 via-white to-orange-50 dark:border-rose-900/60 dark:from-rose-950/40 dark:via-slate-900 dark:to-orange-950/20"
-      }`}>
-        <span className={`absolute h-20 w-20 animate-pulse rounded-full ${
-          isExpired ? "bg-slate-200/70 dark:bg-slate-700/40" : "bg-rose-200/60 dark:bg-rose-500/10"
-        }`} />
-        <span className={`relative flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg ${
-          isExpired
-            ? "bg-slate-500 shadow-slate-500/20"
-            : "bg-rose-500 shadow-rose-500/25"
-        }`}>
-          {isExpired ? (
-            <FiClock className="h-7 w-7" />
-          ) : (
-            <FiX className="h-7 w-7" />
-          )}
-        </span>
-        <div className="absolute inset-x-0 bottom-2 text-center">
-          <span className={`text-xs font-extrabold ${
-            isExpired
-              ? "text-slate-600 dark:text-slate-300"
-              : "text-rose-700 dark:text-rose-300"
-          }`}>
-            {isExpired ? "TRANSAKSI KEDALUWARSA" : "PEMBAYARAN GAGAL"}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative flex h-28 items-center justify-center overflow-hidden rounded-2xl border border-amber-200 bg-linear-to-br from-amber-50 via-white to-orange-50 dark:border-amber-900/60 dark:from-amber-950/30 dark:via-slate-900 dark:to-orange-950/20">
-      <span className="absolute h-20 w-20 animate-pulse rounded-full bg-amber-200/60 dark:bg-amber-500/10" />
-      <span className="absolute h-14 w-14 rounded-full border-4 border-transparent border-t-amber-500 border-r-amber-300 animate-spin" />
-      <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white text-amber-600 shadow-md dark:bg-slate-900 dark:text-amber-300">
-        <FiClock className="h-4 w-4" />
-      </span>
-      <div className="absolute inset-x-0 bottom-2 text-center">
-        <span className="text-xs font-extrabold text-amber-700 dark:text-amber-300">
-          {status === "processing" ? "MEMPROSES PEMBAYARAN" : "MENUNGGU PEMBAYARAN"}
-        </span>
-      </div>
-    </div>
-  );
-};
 
 const Panel = ({
   children,
@@ -175,6 +89,8 @@ const Panel = ({
 );
 
 const ZiswafPage = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     user,
     status: sessionStatus,
@@ -185,21 +101,47 @@ const ZiswafPage = () => {
     logout,
   } = useAuth();
   const didStartSession = useRef(false);
-  const [donationType, setDonationType] = useState<DonationType>("sodakoh");
-  const [amount, setAmount] = useState("10000");
-  const [donationError, setDonationError] = useState("");
+
+  // If Midtrans redirects to /digital-data/ziswaf?order_id=..., forward to /digital-data/ziswaf/finish
+  useEffect(() => {
+    if (
+      searchParams.has("order_id") ||
+      searchParams.has("transaction_status")
+    ) {
+      const qs = searchParams.toString();
+      navigate(`/digital-data/ziswaf/finish${qs ? `?${qs}` : ""}`, {
+        replace: true,
+      });
+    }
+  }, [navigate, searchParams]);
+
+  // Form state
+  const [donationType, setDonationType] = useState<DonationType | null>(null);
+  const [amount, setAmount] = useState("0");
+  const [donorName, setDonorName] = useState("");
+  const [donorEmail, setDonorEmail] = useState("");
+  const [formError, setFormError] = useState("");
+
+  // Payment method modal state
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("snap");
+  const [coreMethod, setCoreMethod] =
+    useState<Exclude<PaymentMethod, "snap">>("qris");
+  const [vaBank, setVaBank] = useState<VaBank>("bca");
+  const [ewalletProvider, setEwalletProvider] =
+    useState<EwalletProvider>("gopay");
+
+  // Submission & transaction modal state
+  const [paymentError, setPaymentError] = useState("");
   const [isCreatingDonation, setIsCreatingDonation] = useState(false);
   const [requestAttempt, setRequestAttempt] = useState<{
     id: string;
-    type: DonationType;
-    amount: number;
+    fingerprint: string;
   } | null>(null);
   const [selectedDonation, setSelectedDonation] = useState<Donation | null>(
     null,
   );
-  const [lastStatusCheck, setLastStatusCheck] = useState(0);
-  const [now, setNow] = useState(Date.now());
-  const [statusCheckError, setStatusCheckError] = useState("");
+  const [shouldAutoLaunchSnap, setShouldAutoLaunchSnap] = useState(false);
   const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => {
@@ -208,127 +150,220 @@ const ZiswafPage = () => {
     void startSession().catch(() => undefined);
   }, [startSession]);
 
-  useEffect(() => {
-    if (!selectedDonation || selectedDonation.status !== "pending") return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [selectedDonation]);
+  const effectiveMethod: PaymentMethod =
+    paymentMode === "snap" ? "snap" : coreMethod;
 
-  useEffect(() => {
-    if (!selectedDonation) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedDonation(null);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedDonation]);
+  const resetFormState = useCallback(() => {
+    setDonationType(null);
+    setAmount("0");
+    setDonorName("");
+    setDonorEmail("");
+    setFormError("");
+    setPaymentMode("snap");
+    setCoreMethod("qris");
+    setVaBank("bca");
+    setEwalletProvider("gopay");
+    setPaymentError("");
+    setRequestAttempt(null);
+    clearLastDonationOrder();
+  }, []);
 
-  const nextStatusCheck = lastStatusCheck + 20_000;
-  const secondsUntilStatusCheck = Math.max(
-    0,
-    Math.ceil((nextStatusCheck - now) / 1000),
-  );
-  const canCheckStatus =
-    selectedDonation?.status === "pending" && secondsUntilStatusCheck === 0;
-
-  const handleCreateDonation = async (event: FormEvent<HTMLFormElement>) => {
+  const handleOpenPaymentModal = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!isAuthenticated) return;
+
+    if (!donationType) {
+      setFormError("Silakan pilih kategori ZISWAF terlebih dahulu.");
+      return;
+    }
 
     const numericAmount = Number(amount);
     if (
       !Number.isInteger(numericAmount) ||
       numericAmount < 1000 ||
-      numericAmount > 5_000_000
+      numericAmount > 50_000_000
     ) {
-      setDonationError(
-        "Masukkan nominal bulat antara Rp1.000 dan Rp5.000.000.",
+      setFormError(
+        "Masukkan nominal bulat minimal IDR 1.000 dan maksimal IDR 50.000.000.",
       );
       return;
     }
 
+    const trimmedEmail = donorEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setFormError("Format email donatur tidak valid.");
+      return;
+    }
+
     if (!globalThis.crypto?.randomUUID) {
-      setDonationError(
+      setFormError(
         "Browser ini tidak mendukung pembuatan ID transaksi yang aman.",
       );
       return;
     }
 
-    setDonationError("");
+    setFormError("");
+    setPaymentError("");
+    if (numericAmount > QRIS_MAX_AMOUNT && coreMethod === "qris") {
+      setCoreMethod("va");
+    }
+    setIsPaymentModalOpen(true);
+  };
+
+  const handleConfirmPayment = async () => {
+    if (!isAuthenticated || isCreatingDonation || !donationType) return;
+
+    const numericAmount = Number(amount);
+    const trimmedName = donorName.trim();
+    const trimmedEmail = donorEmail.trim();
+
+    if (
+      paymentMode === "core_api" &&
+      coreMethod === "qris" &&
+      numericAmount > QRIS_MAX_AMOUNT
+    ) {
+      setPaymentError(
+        "QRIS tidak tersedia untuk nominal di atas IDR 10.000.000. Silakan pilih Virtual Account atau Midtrans Snap.",
+      );
+      return;
+    }
+
+    setPaymentError("");
     setIsCreatingDonation(true);
+
+    const fingerprint = JSON.stringify({
+      donation_type: donationType,
+      amount: numericAmount,
+      mode: paymentMode,
+      metode: effectiveMethod,
+      bank: paymentMode === "core_api" && coreMethod === "va" ? vaBank : null,
+      ewallet_provider:
+        paymentMode === "core_api" && coreMethod === "ewallet"
+          ? ewalletProvider
+          : null,
+      donor_name: trimmedName || null,
+      donor_email: trimmedEmail || null,
+    });
+
     const attempt =
-      requestAttempt?.type === donationType &&
-      requestAttempt.amount === numericAmount
+      requestAttempt?.fingerprint === fingerprint
         ? requestAttempt
         : {
             id: crypto.randomUUID(),
-            type: donationType,
-            amount: numericAmount,
+            fingerprint,
           };
     setRequestAttempt(attempt);
 
     try {
       const response = await createDonation({
         request_id: attempt.id,
-        donation_type: attempt.type,
-        amount: attempt.amount,
+        donation_type: donationType,
+        amount: numericAmount,
+        mode: paymentMode,
+        metode: effectiveMethod,
+        ...(paymentMode === "core_api" && coreMethod === "va"
+          ? { bank: vaBank }
+          : {}),
+        ...(paymentMode === "core_api" && coreMethod === "ewallet"
+          ? { ewallet_provider: ewalletProvider }
+          : {}),
+        ...(trimmedName ? { donor_name: trimmedName } : {}),
+        ...(trimmedEmail ? { donor_email: trimmedEmail } : {}),
       });
+
       if (!response.success || !response.data) {
-        throw new Error(response.message || "QRIS donasi gagal dibuat.");
+        throw new Error(response.message || "Transaksi donasi gagal dibuat.");
       }
-      setSelectedDonation(response.data);
+
+      const createdDonation = response.data;
+      rememberDonationOrder(createdDonation);
+      setIsPaymentModalOpen(false);
+      setSelectedDonation(createdDonation);
+      setShouldAutoLaunchSnap(
+        paymentMode === "snap" && Boolean(createdDonation.snap_token),
+      );
       setRequestAttempt(null);
-      setDonationType("sodakoh");
-      setAmount("10000");
+      if (createdDonation.status === "success") {
+        resetFormState();
+      }
     } catch (error) {
       const status = getZiswafStatusCode(error);
       if (status === 401) {
-        setDonationError(
-          "Sesi tidak valid. Pembayaran tidak diulang otomatis. Mulai sesi baru, lalu pastikan status percobaan ini sebelum memulai pembayaran baru.",
+        setPaymentError(
+          "Sesi tidak valid. Pembayaran tidak diulang otomatis. Mulai sesi baru sebelum mencoba kembali.",
         );
       } else if (status === 409) {
-        setDonationError(
+        setPaymentError(
           "ID percobaan pembayaran bentrok dengan sesi lain. Pastikan transaksi sebelumnya tidak sedang dibuat sebelum mencoba pembayaran baru.",
         );
       } else if (status === 422) {
-        setDonationError(getZiswafErrorMessage(error));
+        setPaymentError(getZiswafErrorMessage(error));
       } else if (status === 502 || status === 503) {
-        setDonationError(
-          `Layanan pembayaran sedang bermasalah. Jika hasil transaksi belum diketahui, coba kembali dengan nominal dan jenis yang sama agar ID percobaan tetap digunakan. ${getZiswafErrorMessage(error)}`,
+        setPaymentError(
+          `Layanan pembayaran Midtrans sedang bermasalah. Jika hasil belum pasti, klik tombol bayar lagi dengan data sama agar ID transaksi tetap idempoten. ${getZiswafErrorMessage(error)}`,
         );
       } else {
-        setDonationError(getZiswafErrorMessage(error));
+        setPaymentError(getZiswafErrorMessage(error));
       }
     } finally {
       setIsCreatingDonation(false);
     }
   };
 
-  const handleRefreshStatus = async (donation: Donation) => {
-    if (!canCheckStatus) return;
-    setStatusCheckError("");
-    try {
-      const updated = await fetchDonation(donation.uuid, refreshSession);
-      setLastStatusCheck(Date.now());
-      setSelectedDonation(updated);
-    } catch (error) {
-      const retryAfter = getRetryAfterSeconds(error);
-      if (retryAfter) {
-        setLastStatusCheck(Date.now() + (retryAfter - 20) * 1000);
-      }
-      setStatusCheckError(
-        retryAfter
-          ? `Pengecekan terlalu cepat. Coba lagi dalam ${retryAfter} detik.`
-          : getZiswafErrorMessage(error),
+  const handleDonationUpdated = useCallback(
+    (updated: Donation) => {
+      setSelectedDonation((current) =>
+        current && current.uuid === updated.uuid
+          ? {
+              ...current,
+              ...updated,
+              snap_token: updated.snap_token ?? current.snap_token,
+              client_key: updated.client_key ?? current.client_key,
+              is_production: updated.is_production ?? current.is_production,
+              payment_url: updated.payment_url ?? current.payment_url,
+              qr_url: updated.qr_url ?? current.qr_url,
+              qris_image: updated.qris_image ?? current.qris_image,
+              payment_instructions:
+                updated.payment_instructions ?? current.payment_instructions,
+            }
+          : current,
       );
+      if (updated.status === "success") {
+        resetFormState();
+      }
+    },
+    [resetFormState],
+  );
+
+  const handleCloseTransactionModal = useCallback(() => {
+    setSelectedDonation(null);
+    setShouldAutoLaunchSnap(false);
+  }, []);
+
+  const handleChangePaymentMethod = useCallback(() => {
+    setSelectedDonation(null);
+    setShouldAutoLaunchSnap(false);
+    setPaymentError("");
+    setRequestAttempt(null);
+    if (Number(amount) > QRIS_MAX_AMOUNT && coreMethod === "qris") {
+      setCoreMethod("va");
     }
-  };
+    setIsPaymentModalOpen(true);
+  }, [amount, coreMethod]);
+
+  const handleCreateAnother = useCallback(() => {
+    setSelectedDonation(null);
+    setShouldAutoLaunchSnap(false);
+    resetFormState();
+  }, [resetFormState]);
 
   const handleLogout = async () => {
     setLogoutError("");
     try {
       await logout();
+      setIsPaymentModalOpen(false);
       setSelectedDonation(null);
+      setShouldAutoLaunchSnap(false);
       setRequestAttempt(null);
     } catch (error) {
       setLogoutError(getZiswafErrorMessage(error));
@@ -344,7 +379,7 @@ const ZiswafPage = () => {
         <div className="pointer-events-none absolute -right-14 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-cyan-300/10 blur-3xl" />
         <div className="absolute right-0 top-0 h-full w-2/5 bg-linear-to-l from-white/5 to-transparent" />
-        <div className="relative grid gap-6 lg:grid-cols-[1fr_260px] lg:items-end">
+        <div className="relative grid gap-6 lg:grid-cols-[1fr_280px] lg:items-end">
           <div className="max-w-2xl">
             <Link
               to="/"
@@ -361,9 +396,9 @@ const ZiswafPage = () => {
               ZISWAF Digital
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-emerald-50 sm:text-base">
-              Orang-orang yang menginfakkan hartanya malam dan siang hari secara
-              sembunyi-sembunyi maupun terang-terangan, mereka mendapat pahala
-              di sisi Tuhannya." QS. Al-Baqarah ayat 274
+              &ldquo;Orang-orang yang menginfakkan hartanya malam dan siang hari
+              secara sembunyi-sembunyi maupun terang-terangan, mereka mendapat
+              pahala di sisi Tuhannya.&rdquo; QS. Al-Baqarah ayat 274
             </p>
           </div>
           <div className="hidden rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md lg:block">
@@ -372,19 +407,19 @@ const ZiswafPage = () => {
                 <FiGift className="h-5 w-5" />
               </span>
               <span className="rounded-full bg-emerald-300/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-100">
-                QRIS Aktif
+                Midtrans Aktif
               </span>
             </div>
             <p className="mt-4 text-lg font-extrabold">Berbagi Lebih Mudah</p>
             <p className="mt-1 text-xs leading-relaxed text-emerald-50/85">
-              Pilih nominal, pindai QRIS, dan salurkan kebaikan dalam hitungan
-              menit.
+              Dukung QRIS, Virtual Account, GoPay, ShopeePay, hingga Midtrans
+              Snap dengan konfirmasi status otomatis.
             </p>
           </div>
         </div>
       </section>
 
-      <div className="mx-auto w-full space-y-4">
+      <div className="mx-auto w-full space-y-5">
         <div hidden>
           <Panel className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
@@ -451,13 +486,25 @@ const ZiswafPage = () => {
         </div>
 
         {(sessionError || logoutError) && (
-          <p
+          <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-800 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200"
           >
-            <FiAlertCircle className="mt-0.5 shrink-0" />
-            {logoutError || sessionError}
-          </p>
+            <span className="flex items-start gap-2">
+              <FiAlertCircle className="mt-0.5 shrink-0" />
+              {logoutError || sessionError}
+            </span>
+            {!isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => void startSession().catch(() => undefined)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-700 px-3 text-xs font-bold text-white transition hover:bg-rose-800"
+              >
+                <FiRefreshCw />
+                Hubungkan ulang
+              </button>
+            )}
+          </div>
         )}
 
         <Panel className="overflow-hidden">
@@ -468,44 +515,49 @@ const ZiswafPage = () => {
               </span>
               <div>
                 <h2 className="font-extrabold text-slate-900 dark:text-white">
-                  Buat donasi
+                  Buat donasi ZISWAF
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Pilih kategori dan nominal kontribusi
+                  Pilih kategori & nominal, lalu pilih metode pembayaran Midtrans
                 </p>
               </div>
             </div>
           </div>
+
           <form
-            onSubmit={handleCreateDonation}
-            className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_300px]"
+            onSubmit={handleOpenPaymentModal}
+            className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_320px]"
           >
-            <div className="space-y-5">
+            <div className="space-y-6">
+              {/* STEP 1: KATEGORI */}
               <fieldset>
                 <legend className="mb-3 text-sm font-extrabold text-slate-800 dark:text-slate-100">
-                  1. Pilih Kategori
+                  1. Pilih Kategori ZISWAF
                 </legend>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {donationTypes.map((item) => {
                     const isSelected = donationType === item.value;
                     return (
                       <button
                         key={item.value}
                         type="button"
-                        onClick={() => setDonationType(item.value)}
+                        onClick={() => {
+                          setDonationType(item.value);
+                          setFormError("");
+                        }}
                         aria-pressed={isSelected}
-                        className={`group min-h-19 rounded-2xl border p-3 text-left transition-all ${
+                        className={`group min-h-19 rounded-2xl border p-3.5 text-left transition-all ${
                           isSelected
                             ? "border-emerald-500 bg-linear-to-br from-emerald-50 to-teal-50 shadow-md shadow-emerald-500/10 ring-2 ring-emerald-500/10 dark:border-emerald-500 dark:from-emerald-400/10 dark:to-teal-400/5"
                             : "border-slate-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-sm dark:border-slate-700 dark:hover:border-emerald-700"
                         }`}
                       >
                         <span className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-extrabold capitalize text-slate-900 dark:text-white">
+                          <span className="text-sm font-extrabold text-slate-900 dark:text-white">
                             {item.title}
                           </span>
                           {isSelected && (
-                            <FiCheckCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
+                            <FiCheckCircle className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" />
                           )}
                         </span>
                         <span className="mt-1 block text-[11px] leading-snug text-slate-500 dark:text-slate-400">
@@ -517,16 +569,20 @@ const ZiswafPage = () => {
                 </div>
               </fieldset>
 
+              {/* STEP 2: NOMINAL */}
               <fieldset className="space-y-3">
                 <legend className="mb-1 text-sm font-extrabold text-slate-800 dark:text-slate-100">
                   2. Pilih Nominal
                 </legend>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {donationPresets.map((preset) => (
                     <button
                       key={preset}
                       type="button"
-                      onClick={() => setAmount(String(preset))}
+                      onClick={() => {
+                        setAmount(String(preset));
+                        setFormError("");
+                      }}
                       aria-pressed={Number(amount) === preset}
                       className={`min-h-11 rounded-xl border px-2 text-xs font-bold transition-all ${
                         Number(amount) === preset
@@ -548,21 +604,24 @@ const ZiswafPage = () => {
                   </span>
                   <input
                     type="range"
-                    min={1000}
+                    min={0}
                     max={500000}
                     step={1000}
                     value={Math.min(
                       500000,
-                      Math.max(1000, Number(amount) || 1000),
+                      Math.max(0, Number(amount) || 0),
                     )}
-                    onChange={(event) => setAmount(event.target.value)}
+                    onChange={(event) => {
+                      setAmount(event.target.value);
+                      setFormError("");
+                    }}
                     aria-label="Atur nominal donasi dalam kelipatan seribu rupiah"
                     className="h-2 w-full cursor-pointer accent-emerald-600"
                   />
                   <span className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                    <span>Rp1.000</span>
-                    <span>Kelipatan Rp1.000</span>
-                    <span>Rp500.000</span>
+                    <span>IDR 0</span>
+                    <span>Kelipatan IDR 1.000</span>
+                    <span>IDR 500.000</span>
                   </span>
                 </label>
 
@@ -571,264 +630,193 @@ const ZiswafPage = () => {
                     Atau masukkan nominal sendiri
                   </span>
                   <span className="flex min-h-12 items-center overflow-hidden rounded-xl border border-slate-300 transition focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 dark:border-slate-700">
-                    <span className="border-r border-slate-200 bg-slate-50 px-3 py-3 text-sm font-bold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                      Rp
+                    <span className="border-r border-slate-200 bg-slate-50 px-3.5 py-3 text-xs font-extrabold tracking-wider text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                      IDR
                     </span>
                     <input
                       required
-                      type="number"
-                      min={1000}
-                      max={5_000_000}
-                      step={1}
+                      type="text"
                       inputMode="numeric"
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                      onBlur={() => {
-                        if (amount && Number(amount) < 1000) setAmount("1000");
+                      autoComplete="off"
+                      placeholder="0"
+                      value={amount !== "" ? formatNumberId(Number(amount)) : ""}
+                      onChange={(event) => {
+                        const digitsOnly = event.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 12);
+                        setAmount(digitsOnly ? String(Number(digitsOnly)) : "0");
+                        setFormError("");
                       }}
-                      className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm font-extrabold text-slate-900 outline-none dark:text-white"
-                      aria-label="Nominal donasi khusus dalam rupiah"
+                      onBlur={() => {
+                        if (amount === "") setAmount("0");
+                      }}
+                      className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm font-extrabold text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400 dark:text-white"
+                      aria-label="Nominal donasi khusus dalam IDR"
                     />
                   </span>
+                  {Number(amount) > QRIS_MAX_AMOUNT && (
+                    <span className="flex items-start gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                      <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      Nominal di atas IDR 10.000.000 tidak dapat menggunakan
+                      QRIS. Silakan gunakan Virtual Account, E-Wallet, atau
+                      Midtrans Snap.
+                    </span>
+                  )}
                 </label>
+              </fieldset>
+
+              {/* STEP 3: DATA DONATUR (OPSIONAL) */}
+              <fieldset className="space-y-3">
+                <legend className="mb-1 text-sm font-extrabold text-slate-800 dark:text-slate-100">
+                  3. Data Donatur{" "}
+                  <span className="text-xs font-normal text-slate-400">
+                    (Opsional)
+                  </span>
+                </legend>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Nama Donatur
+                    </span>
+                    <span className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-3 transition focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 dark:border-slate-700">
+                      <FiUser className="h-4 w-4 shrink-0 text-slate-400" />
+                      <input
+                        type="text"
+                        maxLength={100}
+                        placeholder="Hamba Allah"
+                        value={donorName}
+                        onChange={(event) => setDonorName(event.target.value)}
+                        className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      />
+                    </span>
+                  </label>
+
+                  <label className="block space-y-1">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Email (untuk bukti transaksi)
+                    </span>
+                    <span className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-3 transition focus-within:border-emerald-500 focus-within:ring-4 focus-within:ring-emerald-500/10 dark:border-slate-700">
+                      <FiMail className="h-4 w-4 shrink-0 text-slate-400" />
+                      <input
+                        type="email"
+                        maxLength={120}
+                        placeholder="donatur@example.com"
+                        value={donorEmail}
+                        onChange={(event) => setDonorEmail(event.target.value)}
+                        className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
+                      />
+                    </span>
+                  </label>
+                </div>
               </fieldset>
             </div>
 
+            {/* RINGKASAN DONASI */}
             <aside className="flex flex-col rounded-2xl border border-emerald-100 bg-linear-to-b from-emerald-50/90 to-white p-4 dark:border-emerald-900/50 dark:from-emerald-950/30 dark:to-slate-900 lg:sticky lg:top-24 lg:self-start">
               <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                 Ringkasan donasi
               </p>
               <div className="mt-4 flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
                   <FiHeart />
                 </span>
-                <div>
-                  <p className="text-sm font-extrabold capitalize text-slate-900 dark:text-white">
-                    {donationType}
+                <div className="min-w-0">
+                  <p
+                    className={`text-sm font-extrabold ${
+                      donationType
+                        ? "capitalize text-slate-900 dark:text-white"
+                        : "text-slate-400 dark:text-slate-500"
+                    }`}
+                  >
+                    {donationType ?? "Belum pilih kategori"}
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Pembayaran via QRIS
+                  <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    {donorName.trim() || "Hamba Allah"}
                   </p>
                 </div>
               </div>
+
               <div className="my-4 h-px bg-emerald-100 dark:bg-emerald-900/50" />
+
               <div className="flex items-end justify-between gap-3">
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Nominal dasar
+                  Nominal donasi
                 </span>
                 <strong className="text-xl font-extrabold text-emerald-800 dark:text-emerald-200">
                   {formatRupiah(Number(amount))}
                 </strong>
               </div>
+
               <div className="mt-3 flex items-start gap-2 rounded-xl bg-white/70 p-3 text-[11px] leading-relaxed text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">
                 <FiShield className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                Nominal final dapat dipengaruhi kode unik atau konfigurasi
-                gateway.
+                Pilih metode pembayaran (Snap, QRIS, Virtual Account, atau
+                E-Wallet) di langkah berikutnya.
               </div>
 
-              {donationError && (
+              {formError && (
                 <p
                   role="alert"
                   className="mt-3 flex items-start gap-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
                 >
                   <FiAlertCircle className="mt-0.5 shrink-0" />
-                  {donationError}
+                  {formError}
                 </p>
               )}
+
               <button
                 type="submit"
-                disabled={!isAuthenticated || isCreatingDonation}
+                disabled={!isAuthenticated}
                 className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white shadow-lg shadow-emerald-700/15 transition hover:-translate-y-px hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-emerald-600 dark:hover:bg-emerald-500"
               >
-                {isCreatingDonation ? (
+                {sessionIsLoading ? (
                   <FiRefreshCw className="animate-spin" />
                 ) : (
                   <FiCreditCard />
                 )}
-                {isCreatingDonation
-                  ? "Menyiapkan QRIS..."
-                  : sessionIsLoading
-                    ? "Menyiapkan sesi..."
-                    : isAuthenticated
-                      ? "Lanjutkan Pembayaran"
-                      : "Pembayaran Belum Tersedia"}
-                {isAuthenticated && !isCreatingDonation && (
-                  <FiArrowRight className="h-4 w-4" />
-                )}
+                {sessionIsLoading
+                  ? "Menyiapkan sesi..."
+                  : isAuthenticated
+                    ? "Lanjutkan Pembayaran"
+                    : "Pembayaran Belum Tersedia"}
+                {isAuthenticated && <FiArrowRight className="h-4 w-4" />}
               </button>
             </aside>
           </form>
         </Panel>
       </div>
 
-      {selectedDonation && (
-        <div
-          className="fixed inset-0 z-60 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelectedDonation(null);
-            }
+      {isPaymentModalOpen && donationType && (
+        <PaymentMethodModal
+          donationType={donationType}
+          amount={Number(amount)}
+          donorName={donorName.trim()}
+          paymentMode={paymentMode}
+          coreMethod={coreMethod}
+          vaBank={vaBank}
+          ewalletProvider={ewalletProvider}
+          isSubmitting={isCreatingDonation}
+          error={paymentError}
+          onPaymentModeChange={setPaymentMode}
+          onCoreMethodChange={setCoreMethod}
+          onVaBankChange={setVaBank}
+          onEwalletProviderChange={setEwalletProvider}
+          onConfirm={() => void handleConfirmPayment()}
+          onClose={() => {
+            if (!isCreatingDonation) setIsPaymentModalOpen(false);
           }}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="donation-details-title"
-            className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:rounded-2xl"
-          >
-            <div className="relative overflow-hidden flex items-start justify-between gap-3 border-b border-emerald-100 bg-linear-to-r from-emerald-50 via-teal-50/70 to-cyan-50/60 p-4 dark:border-emerald-900/50 dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-cyan-950/20 sm:p-5">
-              <div className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-emerald-300/20 blur-xl" />
-              <div>
-                <p className="relative text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
-                  Transaksi donasi
-                </p>
-                <p
-                  id="donation-details-title"
-                  className="relative mt-1 text-sm font-extrabold capitalize text-slate-900 dark:text-white"
-                >
-                  {selectedDonation.donation_type}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <StatusBadge status={selectedDonation.status} />
-                <button
-                  type="button"
-                  onClick={() => setSelectedDonation(null)}
-                  aria-label="Tutup detail transaksi"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
-                >
-                  <FiX />
-                </button>
-              </div>
-            </div>
-            <div className="space-y-4 p-4 sm:p-5">
-              <PaymentStatusAnimation status={selectedDonation.status} />
+        />
+      )}
 
-              {(selectedDonation.status === "pending" ||
-                selectedDonation.status === "processing") &&
-              (selectedDonation.qris_image || selectedDonation.qr_url) ? (
-                <div className="relative flex flex-col items-center gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-linear-to-b from-slate-50 to-white p-5 dark:border-slate-700 dark:from-slate-800 dark:to-slate-900">
-                  <div className="absolute left-1/2 top-24 h-44 w-44 -translate-x-1/2 rounded-full bg-emerald-300/15 blur-2xl" />
-                  <div className="relative rounded-2xl border border-slate-200 bg-white p-3 shadow-xl shadow-slate-900/10 dark:border-slate-600">
-                    {selectedDonation.status === "pending" && (
-                      <span className="absolute -right-2 -top-2 flex h-5 w-5">
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                        <span className="relative inline-flex h-5 w-5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
-                      </span>
-                    )}
-                    <img
-                      src={
-                        selectedDonation.qris_image ??
-                        selectedDonation.qr_url ??
-                        undefined
-                      }
-                      alt="QRIS pembayaran donasi"
-                      className="aspect-square w-52 max-w-full rounded-lg object-contain"
-                    />
-                  </div>
-                  <p className="relative text-center text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Pindai QRIS menggunakan aplikasi pembayaran pilihan Anda
-                  </p>
-                </div>
-              ) : (selectedDonation.status === "pending" ||
-                selectedDonation.status === "processing") ? (
-                <div className="flex items-start gap-3 rounded-xl bg-blue-50 p-4 text-sm text-blue-800 dark:bg-blue-400/10 dark:text-blue-200">
-                  <FiClock className="mt-0.5 shrink-0" />
-                  Transaksi sedang diproses. QRIS akan tampil setelah informasi
-                  pembayaran tersedia.
-                </div>
-              ) : null}
-              <dl className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Nominal dasar donasi
-                  </dt>
-                  <dd className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                    {formatRupiah(selectedDonation.amount)}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Biaya layanan organisasi
-                  </dt>
-                  <dd className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                    {selectedDonation.admin_fee === undefined
-                      ? "Menunggu gateway"
-                      : formatRupiah(selectedDonation.admin_fee)}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Kode unik tagihan
-                  </dt>
-                  <dd className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                    {selectedDonation.amount_uniq === undefined
-                      ? "Menunggu gateway"
-                      : formatRupiah(selectedDonation.amount_uniq)}
-                  </dd>
-                </div>
-                <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
-                  <dt className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Kredit saldo organisasi
-                  </dt>
-                  <dd className="mt-1 text-sm font-bold text-slate-900 dark:text-white">
-                    {selectedDonation.credit_amount === undefined
-                      ? "Menunggu gateway"
-                      : formatRupiah(selectedDonation.credit_amount)}
-                  </dd>
-                </div>
-                <div className="col-span-2 rounded-xl bg-emerald-50 p-3 dark:bg-emerald-400/10">
-                  <dt className="text-[11px] text-emerald-800 dark:text-emerald-300">
-                    Total yang harus dibayar
-                  </dt>
-                  <dd className="mt-1 text-lg font-extrabold text-emerald-900 dark:text-emerald-200">
-                    {selectedDonation.total_amount === undefined
-                      ? "Menunggu gateway"
-                      : formatRupiah(selectedDonation.total_amount)}
-                  </dd>
-                </div>
-              </dl>
-              <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                Biaya layanan dipotong dari saldo organisasi, sedangkan kode
-                unik ditambahkan ke tagihan donatur. Jangan anggap pembayaran
-                berhasil hanya karena QRIS berhasil dibuat.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {selectedDonation.payment_url && (
-                  <a
-                    href={selectedDonation.payment_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex min-h-10 items-center justify-center rounded-lg bg-emerald-700 px-4 text-xs font-bold text-white hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                  >
-                    Buka halaman pembayaran
-                  </a>
-                )}
-                {selectedDonation.status === "pending" && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRefreshStatus(selectedDonation)}
-                    disabled={!canCheckStatus}
-                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 px-4 text-xs font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
-                  >
-                    <FiRefreshCw />
-                    {secondsUntilStatusCheck > 0
-                      ? `Cek lagi ${secondsUntilStatusCheck} dtk`
-                      : "Perbarui status"}
-                  </button>
-                )}
-              </div>
-              {statusCheckError && (
-                <p
-                  role="alert"
-                  className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700 dark:bg-rose-400/10 dark:text-rose-300"
-                >
-                  {statusCheckError}
-                </p>
-              )}
-            </div>
-          </section>
-        </div>
+      {selectedDonation && (
+        <DonationTransactionModal
+          donation={selectedDonation}
+          autoLaunchSnap={shouldAutoLaunchSnap}
+          refreshSession={refreshSession}
+          onDonationUpdated={handleDonationUpdated}
+          onChangePaymentMethod={handleChangePaymentMethod}
+          onClose={handleCloseTransactionModal}
+          onCreateAnother={handleCreateAnother}
+        />
       )}
     </div>
   );

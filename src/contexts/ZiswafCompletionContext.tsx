@@ -49,7 +49,7 @@ export const ZiswafCompletionProvider = ({
 
       {completion && (
         <div
-          className="fixed inset-0 z-80 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="animate-fade-in-backdrop fixed inset-0 z-80 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="ziswaf-completion-title"
@@ -57,8 +57,11 @@ export const ZiswafCompletionProvider = ({
             if (event.target === event.currentTarget) closeModal();
           }}
         >
-          <div className="relative w-full overflow-hidden rounded-t-3xl border border-emerald-200 bg-white shadow-2xl dark:border-emerald-900/70 dark:bg-slate-900 sm:max-w-md sm:rounded-3xl">
+          <div className="animate-slide-up-sheet relative w-full max-w-md overflow-hidden rounded-t-3xl border border-b-0 border-emerald-200 bg-white shadow-2xl dark:border-emerald-900/70 dark:bg-slate-900">
             <div className="h-1.5 bg-linear-to-r from-emerald-500 via-teal-500 to-cyan-500" />
+            <div className="flex justify-center pt-3">
+              <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
+            </div>
             <button
               type="button"
               onClick={closeModal}

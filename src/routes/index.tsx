@@ -17,6 +17,7 @@ import ResultInfoPajakKendaraan from "../pages/data-center/sambara/result";
 import DeviceIdPage from "../pages/data-center/device-id";
 import WilayahPage from "../pages/data-center/wilayah";
 import ZiswafPage from "../pages/data-center/ziswaf";
+import ZiswafFinishPage from "../pages/data-center/ziswaf/FinishPage";
 
 export const routes = [
   {
@@ -82,6 +83,10 @@ export const routes = [
       {
         path: "digital-data/ziswaf",
         element: <ZiswafPage />,
+      },
+      {
+        path: "digital-data/ziswaf/finish",
+        element: <ZiswafFinishPage />,
       },
       {
         path: "digital-data/pengaduan/eticket",
