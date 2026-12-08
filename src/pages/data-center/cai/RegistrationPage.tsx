@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useFormik } from "formik";
 import * as Yup from "yup";
 import { useNavigate } from "react-router-dom";
+import { FiAlertCircle, FiInfo } from "react-icons/fi";
 
 import {
   PhotoField,
@@ -17,6 +18,29 @@ import {
 } from "../../../services/dataCenter";
 import { showToast } from "../../../services/toast";
 import { useZiswafCompletion } from "../../../contexts/ZiswafCompletionContext";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import ConfirmDialog from "../../../components/ui/ConfirmDialog";
+import ImageLightbox from "../../../components/ui/ImageLightbox";
+import { usePageTitle } from "../../../hooks/usePageTitle";
+
+const CAI_REGISTRATION_DEADLINE_MS = new Date(
+  "2026-07-12T18:00:00+07:00",
+).getTime();
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
 type CaiFormValues = {
   nama_lengkap: string;
@@ -210,19 +234,23 @@ const CaiRegistrationPage = () => {
         if (nextUuid) {
           navigate(`/digital-data/cai/search/${nextUuid}`);
         }
-      } catch (error: any) {
+      } catch (error: unknown) {
         showToast(
           "error",
           "Gagal",
-          error?.response?.data?.message ||
-            error?.message ||
-            "Gagal registrasi CAI.",
+          getErrorMessage(error, "Gagal registrasi CAI."),
         );
       } finally {
         setIsSubmitting(false);
       }
     },
   });
+
+  const { setFieldValue } = formik;
+  const { tmpt_daerah, tmpt_desa, tmpt_kelompok, utusan } = formik.values;
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+
+  usePageTitle("Registrasi CAI");
 
   useEffect(() => {
     const loadDaerah = async () => {
@@ -241,31 +269,31 @@ const CaiRegistrationPage = () => {
   }, []);
 
   useEffect(() => {
-    if (formik.values.tmpt_daerah) {
+    if (tmpt_daerah) {
       return;
     }
 
     setDesaOptions([]);
     setKelompokOptions([]);
 
-    if (formik.values.tmpt_desa) {
-      formik.setFieldValue("tmpt_desa", "", false);
+    if (tmpt_desa) {
+      void setFieldValue("tmpt_desa", "", false);
     }
 
-    if (formik.values.tmpt_kelompok) {
-      formik.setFieldValue("tmpt_kelompok", "", false);
+    if (tmpt_kelompok) {
+      void setFieldValue("tmpt_kelompok", "", false);
     }
-  }, [formik.values.tmpt_daerah]);
+  }, [setFieldValue, tmpt_daerah, tmpt_desa, tmpt_kelompok]);
 
   useEffect(() => {
     const loadDesa = async () => {
-      if (!formik.values.tmpt_daerah) {
+      if (!tmpt_daerah) {
         return;
       }
 
       try {
         setIsLoadingDesa(true);
-        const options = await fetchDesaReference(formik.values.tmpt_daerah);
+        const options = await fetchDesaReference(tmpt_daerah);
         setDesaOptions(options);
       } catch {
         showToast("error", "Gagal", "Gagal memuat referensi desa.");
@@ -275,29 +303,29 @@ const CaiRegistrationPage = () => {
     };
 
     void loadDesa();
-  }, [formik.values.tmpt_daerah]);
+  }, [tmpt_daerah]);
 
   useEffect(() => {
-    if (formik.values.tmpt_desa) {
+    if (tmpt_desa) {
       return;
     }
 
     setKelompokOptions([]);
 
-    if (formik.values.tmpt_kelompok) {
-      formik.setFieldValue("tmpt_kelompok", "", false);
+    if (tmpt_kelompok) {
+      void setFieldValue("tmpt_kelompok", "", false);
     }
-  }, [formik.values.tmpt_desa]);
+  }, [setFieldValue, tmpt_desa, tmpt_kelompok]);
 
   useEffect(() => {
     const loadKelompok = async () => {
-      if (!formik.values.tmpt_desa) {
+      if (!tmpt_desa) {
         return;
       }
 
       try {
         setIsLoadingKelompok(true);
-        const options = await fetchKelompokReference(formik.values.tmpt_desa);
+        const options = await fetchKelompokReference(tmpt_desa);
         setKelompokOptions(options);
       } catch {
         showToast("error", "Gagal", "Gagal memuat referensi kelompok.");
@@ -307,27 +335,27 @@ const CaiRegistrationPage = () => {
     };
 
     void loadKelompok();
-  }, [formik.values.tmpt_desa]);
+  }, [tmpt_desa]);
 
   useEffect(() => {
-    if (!formik.values.utusan) {
+    if (!utusan) {
       return;
     }
 
-    formik.setFieldValue("tmpt_daerah", "", false);
-    formik.setFieldValue("tmpt_desa", "", false);
-    formik.setFieldValue("tmpt_kelompok", "", false);
+    void setFieldValue("tmpt_daerah", "", false);
+    void setFieldValue("tmpt_desa", "", false);
+    void setFieldValue("tmpt_kelompok", "", false);
     setDesaOptions([]);
     setKelompokOptions([]);
-  }, [formik.values.utusan]);
+  }, [setFieldValue, utusan]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      const diff = registrationDeadline.getTime() - new Date().getTime();
+    const interval = window.setInterval(() => {
+      const diff = CAI_REGISTRATION_DEADLINE_MS - Date.now();
 
       if (diff <= 0) {
         setTimeLeft("Pendaftaran telah ditutup");
-        clearInterval(interval);
+        window.clearInterval(interval);
         return;
       }
 
@@ -340,7 +368,7 @@ const CaiRegistrationPage = () => {
       setTimeLeft(`${days} hari ${hours} jam ${minutes} menit`);
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => window.clearInterval(interval);
   }, []);
 
   const handleNext = async () => {
@@ -378,38 +406,34 @@ const CaiRegistrationPage = () => {
   //   );
   // };
 
-  const registrationDeadline = new Date("2026-07-12T18:00:00+07:00");
+  const isRegistrationClosed = Date.now() > CAI_REGISTRATION_DEADLINE_MS;
 
-  const isRegistrationClosed = new Date() > registrationDeadline;
+  const handleBack = () => {
+    if (formik.dirty && !isSubmitting) {
+      setShowLeaveConfirm(true);
+      return;
+    }
+    navigate("/digital-data/cai");
+  };
 
   return (
     <>
-      {isImagePreviewOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setIsImagePreviewOpen(false)}
-        >
-          <div
-            className="relative w-full max-w-5xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setIsImagePreviewOpen(false)}
-              className="absolute -top-12 right-0 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
-            >
-              Tutup
-            </button>
-            <img
-              src="../../../../size-jersey.jpeg"
-              alt="T-Shirt Size Guide"
-              className="max-h-[85vh] w-full rounded-3xl object-contain shadow-2xl"
-            />
-          </div>
-        </div>
-      ) : null}
+      <ImageLightbox
+        isOpen={isImagePreviewOpen}
+        src="/size-jersey.jpeg"
+        alt="Panduan ukuran kaos peserta CAI"
+        caption="Panduan Ukuran Kaos"
+        onClose={() => setIsImagePreviewOpen(false)}
+      />
 
       <div className="w-full space-y-6">
+        <Breadcrumb
+          items={[
+            { label: "Beranda", to: "/" },
+            { label: "Menu CAI", to: "/digital-data/cai" },
+            { label: "Registrasi CAI" },
+          ]}
+        />
         <StepperHeader
           title="Registrasi CAI"
           description="Form registrasi CAI dibuat bertahap agar lebih nyaman di perangkat mobile dan desktop. Semua input wajib diisi sesuai aturan utusan yang dipilih."
@@ -419,15 +443,21 @@ const CaiRegistrationPage = () => {
         <div
           className={`mb-4 rounded-2xl border p-4 ${
             isRegistrationClosed
-              ? "border-red-200 bg-red-50 text-red-700"
-              : "border-blue-200 bg-blue-50 text-blue-700"
+              ? "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-100"
+              : "border-blue-200 bg-blue-50 text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-100"
           }`}
         >
           <div className="flex items-start gap-3">
-            <div className="text-xl">{isRegistrationClosed ? "🚫" : "📢"}</div>
+            <span className="mt-0.5 shrink-0">
+              {isRegistrationClosed ? (
+                <FiAlertCircle aria-hidden="true" className="h-5 w-5 text-rose-700 dark:text-rose-300" />
+              ) : (
+                <FiInfo aria-hidden="true" className="h-5 w-5 text-blue-700 dark:text-blue-300" />
+              )}
+            </span>
 
             <div>
-              <h3 className="font-semibold">
+              <h3 className="font-bold">
                 {isRegistrationClosed
                   ? "Pendaftaran Telah Ditutup"
                   : "Informasi Pendaftaran Untuk Muda-Mudi CAI Usia SMA/SMK kelas 3 keatas"}
@@ -439,7 +469,7 @@ const CaiRegistrationPage = () => {
                   : "Pendaftaran peserta akan ditutup pada tanggal 12 Juli 2026 pukul 18:00 WIB. Pastikan seluruh data telah diisi dengan benar sebelum mengirimkan formulir."}
               </p>
               {!isRegistrationClosed && (
-                <div className="mt-2 text-sm font-medium text-blue-700">
+                <div className="mt-2 text-sm font-semibold">
                   Sisa waktu pendaftaran: {timeLeft}
                 </div>
               )}
@@ -457,8 +487,8 @@ const CaiRegistrationPage = () => {
             </h2>
             <button
               type="button"
-              onClick={() => navigate("/digital-data/cai")}
-              className="rounded-2xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+              onClick={handleBack}
+              className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               ← Kembali
             </button>
@@ -625,6 +655,16 @@ const CaiRegistrationPage = () => {
           </div>
         </form>
       </div>
+
+      <ConfirmDialog
+        isOpen={showLeaveConfirm}
+        title="Keluar dari registrasi CAI?"
+        description="Data pendaftaran yang sudah Anda isi belum disimpan dan akan hilang jika keluar sekarang."
+        confirmLabel="Ya, keluar"
+        cancelLabel="Lanjut mengisi"
+        onConfirm={() => navigate("/digital-data/cai")}
+        onCancel={() => setShowLeaveConfirm(false)}
+      />
     </>
   );
 };

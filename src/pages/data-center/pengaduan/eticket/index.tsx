@@ -18,6 +18,24 @@ import {
 } from "../../../../services/dataCenter";
 import { showToast } from "../../../../services/toast";
 import { useZiswafCompletion } from "../../../../contexts/ZiswafCompletionContext";
+import Breadcrumb from "../../../../components/ui/Breadcrumb";
+import ConfirmDialog from "../../../../components/ui/ConfirmDialog";
+import { usePageTitle } from "../../../../hooks/usePageTitle";
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
 type EticketFormValues = {
   nama_lengkap: string;
@@ -69,9 +87,11 @@ const stepSchemas = [
 ];
 
 const EticketPage = () => {
+  usePageTitle("Buat E-Ticket Pengaduan");
   const navigate = useNavigate();
   const { showZiswafCompletion } = useZiswafCompletion();
   const [activeStep, setActiveStep] = useState(0);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingNames, setIsLoadingNames] = useState(false);
   const [nameOptions, setNameOptions] = useState<ReactSelectOption[]>([]);
@@ -115,13 +135,11 @@ const EticketPage = () => {
         helpers.resetForm();
         setActiveStep(0);
         setNameOptions([]);
-      } catch (error: any) {
+      } catch (error: unknown) {
         showToast(
           "error",
           "Gagal",
-          error?.response?.data?.message ||
-            error?.message ||
-            "Gagal msengirim e-ticket.",
+          getErrorMessage(error, "Gagal mengirim e-ticket."),
         );
       } finally {
         setIsSubmitting(false);
@@ -252,8 +270,23 @@ const EticketPage = () => {
     );
   };
 
+  const handleBack = () => {
+    if (formik.dirty && !isSubmitting) {
+      setShowLeaveConfirm(true);
+      return;
+    }
+    navigate("/digital-data/pengaduan");
+  };
+
   return (
     <div className="w-full space-y-6">
+      <Breadcrumb
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: "Menu Pengaduan", to: "/digital-data/pengaduan" },
+          { label: "Buat E-Ticket" },
+        ]}
+      />
       <StepperHeader
         title="E-Ticket"
         description="Form ini dipakai untuk keluhan data, kritik, dan saran. Jika jenis pengaduan terkait data CAI, nama pelapor diambil dari reference list nama peserta CAI."
@@ -271,8 +304,8 @@ const EticketPage = () => {
           </h2>
           <button
             type="button"
-            onClick={() => navigate("/digital-data/pengaduan")}
-            className="rounded-2xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            onClick={handleBack}
+            className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             ← Kembali
           </button>
@@ -382,6 +415,16 @@ const EticketPage = () => {
           )}
         </div>
       </form>
+
+      <ConfirmDialog
+        isOpen={showLeaveConfirm}
+        title="Keluar dari formulir?"
+        description="Data pengaduan yang sudah Anda isi belum dikirim dan akan hilang jika keluar sekarang."
+        confirmLabel="Ya, keluar"
+        cancelLabel="Lanjut mengisi"
+        onConfirm={() => navigate("/digital-data/pengaduan")}
+        onCancel={() => setShowLeaveConfirm(false)}
+      />
     </div>
   );
 };

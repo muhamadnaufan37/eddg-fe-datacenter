@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Toast } from "primereact/toast";
+import axios from "axios";
 
 import {
   FiArrowLeft,
@@ -12,6 +13,60 @@ import {
 import HitungTagihanModal from "./cekbyrkedepan";
 import { axiosServices } from "../../../../services/axios";
 import { useInspectContext } from "../../../../contexts/InspectContext";
+import Breadcrumb from "../../../../components/ui/Breadcrumb";
+import { usePageTitle } from "../../../../hooks/usePageTitle";
+
+type TaxComputation = Record<string, string | number | null | undefined>;
+
+interface VehicleData {
+  no_polisi1?: string;
+  no_polisi2?: string;
+  no_polisi3?: string;
+  nm_merek_kb?: string;
+  nm_model_kb?: string;
+  nm_jenis_kb?: string;
+  th_buatan?: string | number;
+  warna_kb?: string;
+  isi_silinder?: string | number;
+  nm_bbm?: string;
+  no_rangka?: string;
+  no_mesin?: string;
+  tg_proses_tetap?: string;
+  tg_akhir_pajak?: string;
+  tg_akhir_stnk?: string;
+  nm_wil?: string;
+  nm_wiluppd?: string;
+  milik_ke?: number;
+  data_hitung_pajak?: TaxComputation;
+  [key: string]: unknown;
+}
+
+interface SambaraLocationState {
+  detailData?: {
+    success?: boolean;
+    message?: string;
+    data?: {
+      success?: boolean;
+      message?: string;
+      data?: VehicleData;
+    };
+  };
+  values?: {
+    no_polisi1?: string;
+    no_polisi2?: string;
+    no_polisi3?: string;
+    kd_plat?: string;
+  };
+}
+
+interface BayarKedepanData {
+  data?: {
+    is_bisa_bayar_kedepan?: boolean;
+    tg_akhir_pajak?: string;
+    tg_akhir_pajak_selanjutnya?: string;
+  };
+  [key: string]: unknown;
+}
 
 const numberToBahasa = (num: number): string => {
   const words: { [key: number]: string } = {
@@ -33,9 +88,9 @@ const numberToBahasa = (num: number): string => {
 const formatCurrency = (value: number) =>
   `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
 
-const sumFields = (data: any, prefix: string) =>
-  Array.from({ length: 6 }).reduce(
-    (sum: any, _, i) => sum + Number(data?.[`${prefix}${i}`] || 0),
+const sumFields = (data: TaxComputation | undefined, prefix: string) =>
+  Array.from({ length: 6 }).reduce<number>(
+    (sum, _, i) => sum + Number(data?.[`${prefix}${i}`] || 0),
     0,
   );
 
@@ -48,13 +103,15 @@ const InfoCard = ({
   icon: React.ReactNode;
   children: React.ReactNode;
 }) => (
-  <div className="rounded-3xl border border-slate-200 bg-white/90 shadow-sm backdrop-blur-xl transition-all dark:border-slate-700 dark:bg-slate-900/90">
-    <div className="flex items-center gap-3 border-b border-slate-100 p-5 dark:border-slate-800">
-      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-slate-800 dark:text-cyan-400">
+  <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+    <div className="flex items-center gap-3 border-b border-slate-200 p-5 dark:border-slate-700">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-slate-800 dark:text-blue-300">
         {icon}
       </div>
 
-      <h2 className="text-sm font-semibold sm:text-base">{title}</h2>
+      <h2 className="text-sm font-bold text-slate-900 dark:text-white sm:text-base">
+        {title}
+      </h2>
     </div>
 
     <div className="p-5">{children}</div>
@@ -69,9 +126,11 @@ const DetailRow = ({
   value: React.ReactNode;
 }) => (
   <div className="flex flex-col gap-1">
-    <span className="text-xs text-slate-400">{label}</span>
+    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+      {label}
+    </span>
 
-    <span className="text-sm font-semibold text-slate-800 dark:text-white">
+    <span className="text-sm font-semibold text-slate-900 dark:text-white">
       {value || "-"}
     </span>
   </div>
@@ -107,28 +166,24 @@ const RouteStatePanel = ({
 );
 
 export default function ResultInfoPajakKendaraan() {
+  usePageTitle("Hasil Cek Pajak Kendaraan");
+
   const toastRef = useRef<Toast>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const [routeState, setRouteState] = useState<
-    "checking" | "ready" | "redirecting"
-  >("checking");
 
-  const dataBalikan = (location.state || {}) as any;
-  const detailData = dataBalikan?.detailData;
+  const dataBalikan = (location.state || {}) as SambaraLocationState;
+  const detailData = dataBalikan.detailData;
   const isAllowedResult = Boolean(
     detailData &&
-    detailData?.success !== false &&
-    detailData?.data?.success !== false,
+      detailData.success !== false &&
+      detailData.data?.success !== false,
   );
+  const routeState = isAllowedResult ? "ready" : "redirecting";
 
   useEffect(() => {
-    if (isAllowedResult) {
-      setRouteState("ready");
-      return;
-    }
+    if (isAllowedResult) return;
 
-    setRouteState("redirecting");
     const redirectTimer = window.setTimeout(() => {
       navigate("/digital-data/sambara/cek-pajak-kendaraan", {
         replace: true,
@@ -143,44 +198,32 @@ export default function ResultInfoPajakKendaraan() {
 
   const { isInspectOpen } = useInspectContext();
 
-  useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-
-    if (savedTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, []);
-
-  const renderVal = (val: any) =>
+  const renderVal = (val: unknown) =>
     isInspectOpen ? (
-      <span className="text-sm italic text-rose-600">
+      <span className="text-sm italic text-rose-700 dark:text-rose-400">
         [Disamarkan saat inspeksi]
       </span>
     ) : (
-      <span className="text-sm font-semibold text-slate-800 dark:text-white">
-        {val ?? "-"}
+      <span className="text-sm font-semibold text-slate-900 dark:text-white">
+        {val !== null && val !== undefined && val !== "" ? String(val) : "-"}
       </span>
     );
 
-  const biayaList = useMemo(
-    () => [
-      { label: "PKB Pokok", value: sumFields(pajak, "bea_pkb_pok") },
-      { label: "PKB Denda", value: sumFields(pajak, "bea_pkb_den") },
-      { label: "SWDKLLJ Pokok", value: sumFields(pajak, "bea_swdkllj_pok") },
-      { label: "SWDKLLJ Denda", value: sumFields(pajak, "bea_swdkllj_den") },
-      { label: "Opsen PKB Pokok", value: sumFields(pajak, "bea_pkb_ops") },
-      { label: "Opsen PKB Denda", value: sumFields(pajak, "bea_pkb_ops_den") },
-      { label: "PNBP STNK", value: pajak?.bea_adm_stnk || 0 },
-      { label: "PNBP TNKB", value: pajak?.bea_adm_tnkb || 0 },
-    ],
-    [pajak],
-  );
+  const biayaList = [
+    { label: "PKB Pokok", value: sumFields(pajak, "bea_pkb_pok") },
+    { label: "PKB Denda", value: sumFields(pajak, "bea_pkb_den") },
+    { label: "SWDKLLJ Pokok", value: sumFields(pajak, "bea_swdkllj_pok") },
+    { label: "SWDKLLJ Denda", value: sumFields(pajak, "bea_swdkllj_den") },
+    { label: "Opsen PKB Pokok", value: sumFields(pajak, "bea_pkb_ops") },
+    { label: "Opsen PKB Denda", value: sumFields(pajak, "bea_pkb_ops_den") },
+    { label: "PNBP STNK", value: pajak?.bea_adm_stnk || 0 },
+    { label: "PNBP TNKB", value: pajak?.bea_adm_tnkb || 0 },
+  ];
 
   const hasFetchedRef = useRef(false);
   const [open, setOpen] = useState(false);
-  const [dataByrKeDepan, setDataByrKeDepan] = useState<any>(null);
+  const [dataByrKeDepan, setDataByrKeDepan] =
+    useState<BayarKedepanData | null>(null);
 
   const tglHariIni = new Intl.DateTimeFormat("en-CA").format(new Date());
 
@@ -228,47 +271,17 @@ export default function ResultInfoPajakKendaraan() {
     return total + value;
   }, 0);
 
-  const fetchByrKeDpn = async () => {
-    try {
-      const response = await axiosServices().post(
-        `/api/v1/data_center/sambara/cek-bayar-kedepan?tg_proses_tetap=${tglHariIni}&tg_akhir_pajak=${dataBalikan?.detailData?.data?.data?.tg_akhir_pajak}`,
-      );
-      setDataByrKeDepan(response.data.data);
-
-      if (response.data.data?.data?.is_bisa_bayar_kedepan) {
-        setOpen(true);
-      }
-    } catch (error: any) {
-      if (error.response) {
-        const { status, data } = error.response;
-        if (
-          [
-            400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412,
-            413, 414, 415, 416, 417, 418, 422, 423, 424, 425, 426, 428, 429,
-            431, 451, 500, 501, 502, 503, 504, 505, 506, 507, 508, 510, 511,
-          ].includes(status)
-        ) {
-          setDataByrKeDepan(error.response.data);
-          toastRef.current?.show({
-            severity: "error",
-            summary: "Error",
-            detail: data.message || data.error || "Terjadi kesalahan",
-            life: 3000,
-          });
-        }
-      }
-    }
-  };
+  const tgAkhirPajak = vehicle?.tg_akhir_pajak;
 
   const reSubmitInfoPkb = async () => {
     try {
       const response = await axiosServices().post(
         `/api/v1/data_center/sambara/info-pajak`,
         {
-          objek_pajak_no_polisi1: dataBalikan?.values?.no_polisi1,
-          objek_pajak_no_polisi2: dataBalikan?.values?.no_polisi2,
-          objek_pajak_no_polisi3: dataBalikan?.values?.no_polisi3,
-          objek_pajak_kd_plat: dataBalikan?.values?.kd_plat,
+          objek_pajak_no_polisi1: dataBalikan.values?.no_polisi1,
+          objek_pajak_no_polisi2: dataBalikan.values?.no_polisi2,
+          objek_pajak_no_polisi3: dataBalikan.values?.no_polisi3,
+          objek_pajak_kd_plat: dataBalikan.values?.kd_plat,
           bayar_kedepan:
             dataByrKeDepan?.data?.is_bisa_bayar_kedepan === true ? "Y" : "",
         },
@@ -290,7 +303,7 @@ export default function ResultInfoPajakKendaraan() {
 
       if (isValidResult) {
         navigate(`/digital-data/sambara/cek-pajak-kendaraan/result`, {
-          state: { detailData: updatedDetailData, values: dataBalikan?.values },
+          state: { detailData: updatedDetailData, values: dataBalikan.values },
           replace: true,
         });
         setOpen(false);
@@ -302,28 +315,22 @@ export default function ResultInfoPajakKendaraan() {
           life: 3000,
         });
       }
-    } catch (error: any) {
-      if (error.response) {
-        const { status, data } = error.response;
-        if (
-          [
-            400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412,
-            413, 414, 415, 416, 417, 418, 422, 423, 424, 425, 426, 428, 429,
-            431, 451, 500, 501, 502, 503, 504, 505, 506, 507, 508, 510, 511,
-          ].includes(status)
-        ) {
-          toastRef.current?.show({
-            severity: "error",
-            summary: "Error",
-            detail: data.message || "Terjadi kesalahan",
-            life: 3000,
-          });
-        }
-      }
+    } catch (error: unknown) {
+      const detail = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message || error.message || "Terjadi kesalahan"
+        : error instanceof Error
+          ? error.message
+          : "Terjadi kesalahan";
+      toastRef.current?.show({
+        severity: "error",
+        summary: "Error",
+        detail,
+        life: 3000,
+      });
     }
   };
 
-  const milikKe = dataBalikan?.detailData?.data?.data?.milik_ke;
+  const milikKe = vehicle?.milik_ke;
   const milikKeFormatted = milikKe
     ? `${milikKe} (${numberToBahasa(milikKe).trim()})`
     : "";
@@ -355,10 +362,46 @@ export default function ResultInfoPajakKendaraan() {
     if (routeState !== "ready" || hasFetchedRef.current) {
       return;
     }
-
-    fetchByrKeDpn();
     hasFetchedRef.current = true;
-  }, [routeState]);
+
+    let cancelled = false;
+    const loadBayarKeDepan = async () => {
+      try {
+        const response = await axiosServices().post(
+          `/api/v1/data_center/sambara/cek-bayar-kedepan?tg_proses_tetap=${tglHariIni}&tg_akhir_pajak=${tgAkhirPajak ?? ""}`,
+        );
+        if (cancelled) return;
+        const payload = response.data.data as BayarKedepanData;
+        setDataByrKeDepan(payload);
+
+        if (payload?.data?.is_bisa_bayar_kedepan) {
+          setOpen(true);
+        }
+      } catch (error: unknown) {
+        if (cancelled) return;
+        if (axios.isAxiosError<{ message?: string; error?: string }>(error)) {
+          if (error.response?.data) {
+            setDataByrKeDepan(error.response.data as unknown as BayarKedepanData);
+          }
+          toastRef.current?.show({
+            severity: "error",
+            summary: "Error",
+            detail:
+              error.response?.data?.message ||
+              error.response?.data?.error ||
+              "Terjadi kesalahan",
+            life: 3000,
+          });
+        }
+      }
+    };
+
+    void loadBayarKeDepan();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [routeState, tgAkhirPajak, tglHariIni]);
 
   return (
     <>
@@ -377,51 +420,54 @@ export default function ResultInfoPajakKendaraan() {
           />
         )
       ) : (
-        <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-6">
-          {/* Header Dashboard Banner */}
-          <div className="relative overflow-hidden rounded-[2rem] bg-white p-8 text-slate-900 shadow-xl ring-1 ring-slate-900/5 transition-colors dark:bg-[#0b1120] dark:text-white dark:shadow-2xl dark:ring-white/10 sm:p-10">
-            {/* Mesh Gradients */}
-            <div className="pointer-events-none absolute -left-20 -top-20 h-[20rem] w-[20rem] rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 blur-[80px] dark:from-blue-500/30 dark:to-purple-500/30" />
-            <div className="pointer-events-none absolute -bottom-20 -right-20 h-[20rem] w-[20rem] rounded-full bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 blur-[80px] dark:from-cyan-500/30 dark:to-emerald-500/30" />
+        <div className="mx-auto flex max-w-7xl flex-col gap-6">
+          <Breadcrumb
+            items={[
+              { label: "Beranda", to: "/" },
+              {
+                label: "Cek Pajak Kendaraan",
+                to: "/digital-data/sambara/cek-pajak-kendaraan",
+              },
+              { label: "Hasil Tagihan" },
+            ]}
+          />
 
-            <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-              <div className="space-y-4">
-                <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-4 py-1.5 text-[11px] font-bold uppercase tracking-widest text-blue-600 backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400"></span>
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white sm:p-8">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                   Invoice Pajak Kendaraan
-                </div>
+                </p>
 
-                <div>
-                  <h1 className="text-4xl font-black tracking-tight drop-shadow-sm sm:text-5xl">
-                    {isInspectOpen
-                      ? "[Disamarkan saat inspeksi]"
-                      : `${vehicle?.no_polisi1 ?? ""} ${vehicle?.no_polisi2 ?? ""} ${vehicle?.no_polisi3 ?? ""}`}
-                  </h1>
-                  <p className="mt-3 max-w-2xl text-sm font-medium tracking-wide text-slate-600 dark:text-white/70">
-                    {isInspectOpen
-                      ? "[Disamarkan saat inspeksi]"
-                      : `${vehicle?.nm_merek_kb ?? ""} • ${vehicle?.nm_model_kb ?? ""}`}
-                  </p>
-                </div>
+                <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+                  {isInspectOpen
+                    ? "[Disamarkan saat inspeksi]"
+                    : `${vehicle?.no_polisi1 ?? ""} ${vehicle?.no_polisi2 ?? ""} ${vehicle?.no_polisi3 ?? ""}`}
+                </h1>
+                <p className="max-w-2xl text-sm font-medium text-slate-600 dark:text-slate-300">
+                  {isInspectOpen
+                    ? "[Disamarkan saat inspeksi]"
+                    : `${vehicle?.nm_merek_kb ?? ""} · ${vehicle?.nm_model_kb ?? ""}`}
+                </p>
               </div>
 
-              <div className="grid min-w-[300px] gap-4 rounded-3xl border border-slate-200 bg-slate-50/50 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-white/5 sm:grid-cols-2">
+              <div className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60 sm:min-w-[300px] sm:grid-cols-2">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-white/50">
+                  <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Status
                   </div>
-                  <div className="mt-2 inline-flex rounded-full border border-emerald-500/30 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-300">
+                  <div className="mt-1.5 inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200">
                     Data berhasil diproses
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-white/50">
+                  <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Total Pembayaran
                   </div>
-                  <div className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
+                  <div className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
                     {isInspectOpen ? (
-                      <span className="text-sm italic text-slate-500 dark:text-white/75">
+                      <span className="text-sm italic text-slate-600 dark:text-slate-300">
                         [Disamarkan]
                       </span>
                     ) : (

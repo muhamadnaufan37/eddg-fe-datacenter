@@ -17,6 +17,24 @@ import type { ReferenceOption } from "../../../services/dataCenter";
 import { showToast } from "../../../services/toast";
 import Sensitive from "../../../components/Sensitive";
 import { extractArrayResult } from "../../../utils/response";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import { ErrorState } from "../../../components/ui/StateView";
+import { usePageTitle } from "../../../hooks/usePageTitle";
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
 type CaiSearchValues = {
   nama_lengkap: string;
@@ -42,10 +60,12 @@ type CaiSearchRecord = {
 };
 
 const CaiSearchPage = () => {
+  usePageTitle("Cari Data CAI");
   const navigate = useNavigate();
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<CaiSearchRecord[]>([]);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [namaOptions, setNamaOptions] = useState<ReferenceOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [namaSearchTerm, setNamaSearchTerm] = useState("");
@@ -64,7 +84,13 @@ const CaiSearchPage = () => {
           setNamaOptions(options);
         }
       } catch {
-        // Silently catch in-flight search errors during typing to prevent UI interruption
+        if (!cancelled) {
+          showToast(
+            "warn",
+            "Referensi nama gagal dimuat",
+            "Anda tetap dapat mengetik nama peserta secara manual.",
+          );
+        }
       } finally {
         if (!cancelled) {
           setLoadingOptions(false);
@@ -96,6 +122,7 @@ const CaiSearchPage = () => {
     onSubmit: async (values) => {
       try {
         setIsSearching(true);
+        setSearchError(null);
         const response = await searchCaiData(values);
         const data = extractArrayResult<CaiSearchRecord>(response);
         setResults(data);
@@ -115,16 +142,12 @@ const CaiSearchPage = () => {
           "Berhasil",
           response?.message ?? "Data berhasil ditemukan.",
         );
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const message = getErrorMessage(error, "Gagal mencari data CAI.");
         setResults([]);
         setSearched(true);
-        showToast(
-          "error",
-          "Gagal",
-          error?.response?.data?.message ||
-            error?.message ||
-            "Gagal mencari data CAI.",
-        );
+        setSearchError(message);
+        showToast("error", "Gagal", message);
       } finally {
         setIsSearching(false);
       }
@@ -133,6 +156,13 @@ const CaiSearchPage = () => {
 
   return (
     <div className="w-full space-y-6">
+      <Breadcrumb
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: "Menu CAI", to: "/digital-data/cai" },
+          { label: "Cari Data CAI" },
+        ]}
+      />
       <StepperHeader
         title="Cari Data CAI"
         description="Pilih nama peserta, tanggal lahir, dan jenis kelamin untuk mempersempit hasil pencarian CAI."
@@ -213,7 +243,13 @@ const CaiSearchPage = () => {
       </form>
 
       {searched ? (
-        results.length > 0 ? (
+        searchError ? (
+          <ErrorState
+            title="Pencarian CAI gagal"
+            description={searchError}
+            onRetry={() => void formik.submitForm()}
+          />
+        ) : results.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-1">
             {results.map((record, index) => {
               const detailCode =

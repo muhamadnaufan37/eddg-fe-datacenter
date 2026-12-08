@@ -8,11 +8,13 @@ import {
   FiHash,
   FiHeart,
   FiHome,
+  FiPrinter,
   FiRefreshCw,
   FiX,
 } from "react-icons/fi";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 import {
   fetchDonation,
   fetchDonations,
@@ -51,6 +53,7 @@ const mapMidtransQueryStatus = (
 };
 
 const FinishPage = () => {
+  usePageTitle("Status Pembayaran ZISWAF");
   const [searchParams] = useSearchParams();
   const {
     status: sessionStatus,
@@ -447,9 +450,20 @@ const FinishPage = () => {
                   </a>
                 )}
 
+                {donation.status === "success" && (
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="print-hide inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+                  >
+                    <FiPrinter aria-hidden="true" className="h-4 w-4" />
+                    Cetak Bukti Donasi
+                  </button>
+                )}
+
                 <Link
                   to="/digital-data/ziswaf"
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white shadow-md shadow-emerald-700/15 transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                  className="print-hide inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white shadow-md shadow-emerald-700/15 transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
                 >
                   <FiHeart />
                   {donation.status === "success"

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   FiAlertCircle,
   FiArrowRight,
@@ -12,6 +12,7 @@ import {
   FiX,
   FiZap,
 } from "react-icons/fi";
+import AccessibleModal from "../../../components/ui/AccessibleModal";
 import type {
   DonationType,
   EwalletProvider,
@@ -93,22 +94,13 @@ const PaymentMethodModal = ({
   onClose,
 }: PaymentMethodModalProps) => {
   const isQrisUnavailable = amount > QRIS_MAX_AMOUNT;
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (isQrisUnavailable && coreMethod === "qris") {
       onCoreMethodChange("va");
     }
   }, [coreMethod, isQrisUnavailable, onCoreMethodChange]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isSubmitting) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSubmitting, onClose]);
 
   const activeCoreMethod =
     isQrisUnavailable && coreMethod === "qris" ? "va" : coreMethod;
@@ -132,20 +124,16 @@ const PaymentMethodModal = ({
   })();
 
   return (
-    <div
-      className="animate-fade-in-backdrop fixed inset-0 z-60 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSubmitting) {
-          onClose();
-        }
-      }}
+    <AccessibleModal
+      isOpen
+      onClose={onClose}
+      labelledBy="payment-method-modal-title"
+      disableClose={isSubmitting}
+      variant="sheet"
+      maxWidthClass="max-w-xl"
+      zIndexClass="z-60"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="payment-method-modal-title"
-        className="animate-slide-up-sheet flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl border border-b-0 border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-      >
+      <div className="flex max-h-[92dvh] flex-col overflow-hidden">
         {/* Bottom-sheet handle */}
         <div className="flex justify-center bg-linear-to-r from-emerald-50 via-teal-50/70 to-cyan-50/60 pt-3 dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-cyan-950/20">
           <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
@@ -165,13 +153,14 @@ const PaymentMethodModal = ({
             </h2>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
             aria-label="Tutup pilihan metode pembayaran"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-white hover:text-slate-900 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
           >
-            <FiX />
+            <FiX aria-hidden="true" />
           </button>
         </div>
 
@@ -420,8 +409,8 @@ const PaymentMethodModal = ({
             {!isSubmitting && <FiArrowRight className="h-4 w-4" />}
           </button>
         </div>
-      </section>
-    </div>
+      </div>
+    </AccessibleModal>
   );
 };
 

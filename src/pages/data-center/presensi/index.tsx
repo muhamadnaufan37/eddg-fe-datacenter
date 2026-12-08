@@ -1,10 +1,40 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useFormik } from "formik";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import * as Yup from "yup";
 import type { InputActionMeta } from "react-select";
 import { Dialog } from "primereact/dialog";
-import { FiAlertTriangle, FiMapPin, FiMessageCircle } from "react-icons/fi";
+import {
+  FiAlertTriangle,
+  FiMapPin,
+  FiMessageCircle,
+  FiSearch,
+} from "react-icons/fi";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import ImageLightbox from "../../../components/ui/ImageLightbox";
+import { usePageTitle } from "../../../hooks/usePageTitle";
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const getErrorResponseData = (error: unknown): unknown => {
+  if (typeof error === "object" && error !== null && "response" in error) {
+    return (error as { response?: { data?: unknown } }).response?.data;
+  }
+  return undefined;
+};
 
 import {
   PrimeInputText,
@@ -245,8 +275,8 @@ const MiniDetail = ({
   value: React.ReactNode;
 }) => {
   return (
-    <div className="rounded-2xl bg-white p-3 shadow-sm dark:bg-slate-900">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+    <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
         {label}
       </p>
       <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-white">
@@ -257,9 +287,9 @@ const MiniDetail = ({
 };
 
 const sectionCardClassName =
-  "overflow-hidden rounded-[2rem] border border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/85";
+  "overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900";
 
-// ─── CAI Method Selector Card ────────────────────────────────────────────────
+// CAI Method Selector Card
 const CAI_METHODS = [
   {
     value: "list" as CaiAttendanceMode,
@@ -282,7 +312,7 @@ const CAI_METHODS = [
   {
     value: "rfid" as CaiAttendanceMode,
     title: "Tapping RFID",
-    description: "Tap kartu ke reader — peserta teridentifikasi otomatis.",
+    description: "Tap kartu ke reader agar peserta teridentifikasi otomatis.",
     badge: "Untuk perangkat reader",
     accentActive:
       "border-cyan-500 bg-cyan-50 text-cyan-700 dark:bg-cyan-500/10 dark:text-cyan-300",
@@ -531,26 +561,26 @@ const RfidTappingPanel = ({
 
         {/* Right column: input + checklist */}
         <div className="flex flex-col gap-4">
-          <div className="rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Auto Scan RFID
             </p>
-            <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Tempel kartu ke reader. Kode akan terbaca otomatis tanpa input
               manual.
             </p>
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/40">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+            <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/40">
+              <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Kode terbaca terakhir
               </p>
-              <p className="mt-2 min-h-6 break-all text-sm font-semibold tracking-[0.18em] text-slate-900 dark:text-white">
+              <p className="mt-2 min-h-6 break-all font-mono text-sm font-semibold text-slate-900 dark:text-white">
                 {rfidCode || "-"}
               </p>
             </div>
           </div>
 
-          <div className="rounded-[1.75rem] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900">
+            <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
               Checklist
             </p>
             <ul className="space-y-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
@@ -585,10 +615,13 @@ const RfidTappingPanel = ({
 };
 
 const PresensiPage = () => {
+  usePageTitle("Presensi Kegiatan");
   const navigate = useNavigate();
   const { showZiswafCompletion } = useZiswafCompletion();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const kodeKegiatanFromUrl = searchParams.get("no_kegiatan")?.trim() ?? "";
+  const [manualActivityCode, setManualActivityCode] =
+    useState(kodeKegiatanFromUrl);
 
   const [activityData, setActivityData] = useState<PresensiKegiatan | null>(
     null,
@@ -715,16 +748,14 @@ const PresensiPage = () => {
           },
         });
         setLocationAccuracy(null);
-      } catch (error: any) {
-        const responseData = error?.response?.data;
+      } catch (error: unknown) {
+        const responseData = getErrorResponseData(error);
         const duplicate = getDuplicateAttendance(responseData);
         setDuplicateAttendance(duplicate);
         showToast(
           "error",
           duplicate ? "Peserta sudah presensi" : "Gagal",
-          responseData?.message ||
-            error?.message ||
-            "Gagal menyimpan presensi.",
+          getErrorMessage(error, "Gagal menyimpan presensi."),
         );
       } finally {
         setIsSubmitting(false);
@@ -735,7 +766,9 @@ const PresensiPage = () => {
 
   const formikRef = useRef(formik);
 
-  formikRef.current = formik;
+  useEffect(() => {
+    formikRef.current = formik;
+  }, [formik]);
 
   useEffect(() => {
     let cancelled = false;
@@ -808,14 +841,12 @@ const PresensiPage = () => {
           kegiatan.kode_kegiatan,
           false,
         );
-      } catch (error: any) {
+      } catch (error: unknown) {
         if (cancelled) return;
 
         setActivityData(null);
         setActivityError(
-          error?.response?.data?.message ||
-            error?.message ||
-            "Gagal memuat data kegiatan.",
+          getErrorMessage(error, "Gagal memuat data kegiatan."),
         );
         resetAttendanceState();
       } finally {
@@ -888,7 +919,7 @@ const PresensiPage = () => {
     }
   }, [attendanceType, caiAttendanceMode, activityData]);
 
-  const connectRfidCode = async (rawCode: string) => {
+  const connectRfidCode = useCallback(async (rawCode: string) => {
     const v = rawCode.trim().toUpperCase();
     if (!v) {
       setRfidScanState("error");
@@ -948,7 +979,7 @@ const PresensiPage = () => {
 
     lastRfidSubmitAtRef.current = Date.now();
     await formikRef.current.submitForm();
-  };
+  }, [activityData]);
 
   useEffect(() => {
     const isRfidMode = attendanceType === "cai" && caiAttendanceMode === "rfid";
@@ -1014,7 +1045,7 @@ const PresensiPage = () => {
       rfidBufferRef.current = "";
       lastRfidSubmitAtRef.current = 0;
     };
-  }, [attendanceType, caiAttendanceMode]);
+  }, [attendanceType, caiAttendanceMode, connectRfidCode]);
 
   const searchCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -1108,12 +1139,26 @@ const PresensiPage = () => {
 
   const imageUrl = resolveImageUrl(venue.imageUrl);
 
+  const handleLookupManualCode = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleaned = manualActivityCode.trim();
+    if (!cleaned) {
+      showToast("warn", "Perhatian", "Masukkan kode kegiatan terlebih dahulu.");
+      return;
+    }
+    setSearchParams({ no_kegiatan: cleaned });
+  };
+
   return (
     <>
-      <div className="relative overflow-hidden text-slate-900 transition-colors duration-300 dark:text-white">
-        <div className="pointer-events-none absolute inset-x-0 top-0 -z-9 h-96 bg-[radial-gradient(circle_at_top_left,rgba(14,165,233,0.18),transparent_46%),radial-gradient(circle_at_top_right,rgba(16,185,129,0.14),transparent_42%),linear-gradient(to_bottom,rgba(248,250,252,0.92),rgba(248,250,252,0.4),transparent)] dark:bg-[radial-gradient(circle_at_top_left,rgba(14,165,233,0.16),transparent_46%),radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_42%),linear-gradient(to_bottom,rgba(2,6,23,0.92),rgba(2,6,23,0.55),transparent)]" />
-
-        <div className="mx-auto flex w-full flex-col gap-6 p-3">
+      <div className="relative text-slate-900 transition-colors duration-200 dark:text-white">
+        <div className="mx-auto flex w-full flex-col gap-5">
+          <Breadcrumb
+            items={[
+              { label: "Beranda", to: "/" },
+              { label: "Presensi Kegiatan" },
+            ]}
+          />
           {activityLoading ? (
             <section
               className={`${sectionCardClassName} grid gap-4 p-5 sm:p-6`}
@@ -1134,28 +1179,64 @@ const PresensiPage = () => {
                   <img
                     src="/emptyDataKegiatan.png"
                     alt="Data kegiatan tidak ditemukan"
+                    width={360}
+                    height={260}
                     className="mx-auto w-full max-w-sm opacity-90"
                   />
                 </div>
 
                 <div className="space-y-4">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-rose-50 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-                    <FiAlertTriangle />
-                    Gagal memuat kegiatan
+                  <div className="inline-flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                    <FiAlertTriangle aria-hidden="true" />
+                    {kodeKegiatanFromUrl
+                      ? "Gagal memuat kegiatan"
+                      : "Masukkan kode kegiatan"}
                   </div>
                   <div className="space-y-2">
-                    <h2 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-                      Data kegiatan tidak tersedia
-                    </h2>
-                    <p className="max-w-2xl text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                    <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+                      {kodeKegiatanFromUrl
+                        ? "Data kegiatan tidak tersedia"
+                        : "Cari Kegiatan Presensi"}
+                    </h1>
+                    <p className="max-w-2xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
                       {activityError}
                     </p>
                   </div>
+
+                  <form
+                    onSubmit={handleLookupManualCode}
+                    className="flex flex-col gap-2.5 sm:flex-row"
+                  >
+                    <label htmlFor="manual-activity-code" className="sr-only">
+                      Kode kegiatan presensi
+                    </label>
+                    <div className="relative flex-1">
+                      <FiSearch
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-300"
+                      />
+                      <input
+                        id="manual-activity-code"
+                        type="text"
+                        value={manualActivityCode}
+                        onChange={(e) => setManualActivityCode(e.target.value)}
+                        placeholder="Masukkan kode kegiatan (misal: KEG-2026-...)"
+                        className="min-h-11 w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-4 text-sm font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-500 focus:border-blue-700 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-400"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 text-sm font-bold text-white transition hover:bg-blue-800"
+                    >
+                      Cari Kegiatan
+                    </button>
+                  </form>
+
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={() => navigate("/")}
-                      className="rounded-2xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700"
+                      className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800"
                     >
                       Kembali ke beranda
                     </button>
@@ -1163,7 +1244,7 @@ const PresensiPage = () => {
                       <button
                         type="button"
                         onClick={() => window.location.reload()}
-                        className="rounded-2xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+                        className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-800 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-100 dark:hover:bg-slate-800"
                       >
                         Muat ulang
                       </button>
@@ -1171,7 +1252,7 @@ const PresensiPage = () => {
                     <button
                       type="button"
                       onClick={() => navigate("/digital-data/pengaduan")}
-                      className="rounded-2xl border border-amber-300 px-4 py-3 text-sm font-semibold text-amber-800 transition hover:bg-amber-50 dark:border-amber-500/30 dark:text-amber-200 dark:hover:bg-amber-500/10"
+                      className="min-h-11 rounded-xl border border-amber-300 px-4 text-sm font-semibold text-amber-900 transition hover:bg-amber-50 dark:border-amber-600/50 dark:text-amber-200 dark:hover:bg-amber-950/30"
                     >
                       Menu Pengaduan
                     </button>
@@ -1338,11 +1419,11 @@ const PresensiPage = () => {
                           activeStep={1}
                         />
 
-                        {/* CAI Method Selector — hanya tampil saat tipe CAI */}
+                        {/* CAI Method Selector (hanya tampil saat tipe CAI) */}
                         {attendanceType === "cai" && (
                           <div className={sectionCardClassName}>
                             <div className="p-5 sm:p-6">
-                              <p className="mb-1 text-xs font-semibold uppercase tracking-[0.25em] text-slate-400">
+                              <p className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                                 Metode presensi
                               </p>
                               <h3 className="mb-4 text-base font-bold text-slate-900 dark:text-white">
@@ -1853,40 +1934,26 @@ const PresensiPage = () => {
 
                 <div className="flex flex-col gap-4">
                   <div>
-                    {isImagePreviewOpen && imageUrl ? (
-                      <div
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-                        onClick={() => setIsImagePreviewOpen(false)}
-                      >
-                        <div
-                          className="relative w-full max-w-5xl"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setIsImagePreviewOpen(false)}
-                            className="absolute -top-12 right-0 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"
-                          >
-                            Tutup
-                          </button>
-                          <img
-                            src={imageUrl}
-                            alt="Preview foto"
-                            className="max-h-[85vh] w-full rounded-3xl object-contain shadow-2xl"
-                          />
-                        </div>
-                      </div>
-                    ) : null}
+                    <ImageLightbox
+                      isOpen={isImagePreviewOpen}
+                      src={imageUrl}
+                      alt="Foto lokasi kegiatan"
+                      caption="Foto Lokasi Kegiatan"
+                      onClose={() => setIsImagePreviewOpen(false)}
+                    />
                     {imageUrl ? (
                       <button
                         type="button"
                         onClick={() => setIsImagePreviewOpen(true)}
-                        className="mt-4 block w-full overflow-hidden rounded-3xl text-left transition hover:scale-[1.01] focus:outline-none focus:ring-4 focus:ring-sky-500/20"
+                        aria-label="Perbesar foto lokasi kegiatan"
+                        className="mt-4 block w-full overflow-hidden rounded-2xl text-left transition hover:opacity-95"
                       >
                         <img
                           src={imageUrl}
                           alt="Foto lokasi kegiatan"
-                          className="h-80 w-full rounded-3xl object-cover"
+                          width={720}
+                          height={320}
+                          className="h-80 w-full rounded-2xl object-cover"
                         />
                       </button>
                     ) : (

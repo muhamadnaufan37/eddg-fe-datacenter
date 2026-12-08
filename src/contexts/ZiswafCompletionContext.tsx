@@ -8,6 +8,8 @@ import {
 } from "react";
 import { FiArrowUpRight, FiHeart, FiX } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
+import AccessibleModal from "../components/ui/AccessibleModal";
+import { FEATURE_FLAGS } from "../config/features";
 
 interface CompletionDetails {
   title: string;
@@ -31,6 +33,7 @@ export const ZiswafCompletionProvider = ({
 
   const showZiswafCompletion = useCallback(
     (title: string, message: string) => {
+      if (!FEATURE_FLAGS.ziswafEnabled) return;
       setCompletion({ title, message });
     },
     [],
@@ -47,42 +50,41 @@ export const ZiswafCompletionProvider = ({
     <ZiswafCompletionContext.Provider value={{ showZiswafCompletion }}>
       {children}
 
-      {completion && (
-        <div
-          className="animate-fade-in-backdrop fixed inset-0 z-80 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ziswaf-completion-title"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) closeModal();
-          }}
-        >
-          <div className="animate-slide-up-sheet relative w-full max-w-md overflow-hidden rounded-t-3xl border border-b-0 border-emerald-200 bg-white shadow-2xl dark:border-emerald-900/70 dark:bg-slate-900">
-            <div className="h-1.5 bg-linear-to-r from-emerald-500 via-teal-500 to-cyan-500" />
+      <AccessibleModal
+        isOpen={FEATURE_FLAGS.ziswafEnabled && Boolean(completion)}
+        onClose={closeModal}
+        labelledBy="ziswaf-completion-title"
+        variant="sheet"
+        maxWidthClass="max-w-md"
+        zIndexClass="z-80"
+      >
+        {completion ? (
+          <div className="relative">
+            <div className="h-1.5 bg-emerald-700 dark:bg-emerald-500" />
             <div className="flex justify-center pt-3">
               <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
             </div>
             <button
               type="button"
               onClick={closeModal}
-              className="absolute right-4 top-5 flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400"
-              aria-label="Tutup"
+              className="absolute right-4 top-5 flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:border-emerald-600 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              aria-label="Tutup notifikasi ZISWAF"
             >
-              <FiX className="h-4 w-4" />
+              <FiX aria-hidden="true" className="h-4 w-4" />
             </button>
 
-            <div className="p-6 pt-7 sm:p-7">
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25">
-                <FiHeart className="h-7 w-7" />
+            <div className="p-6 pt-5 sm:p-7">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-700 text-white">
+                <FiHeart aria-hidden="true" className="h-6 w-6" />
               </div>
 
-              <div className="mt-5 text-center">
-                <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
+              <div className="mt-4 text-center">
+                <p className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
                   ZISWAF Digital
                 </p>
                 <h2
                   id="ziswaf-completion-title"
-                  className="mt-2 text-xl font-extrabold text-slate-900 dark:text-white"
+                  className="mt-1.5 text-xl font-extrabold text-slate-900 dark:text-white"
                 >
                   {completion.title}
                 </h2>
@@ -95,23 +97,23 @@ export const ZiswafCompletionProvider = ({
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   Nanti saja
                 </button>
                 <button
                   type="button"
                   onClick={openZiswaf}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800"
                 >
                   Buka ZISWAF
-                  <FiArrowUpRight className="h-4 w-4" />
+                  <FiArrowUpRight aria-hidden="true" className="h-4 w-4" />
                 </button>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        ) : null}
+      </AccessibleModal>
     </ZiswafCompletionContext.Provider>
   );
 };

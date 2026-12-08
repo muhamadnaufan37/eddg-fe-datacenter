@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   FiArrowLeft,
@@ -15,6 +15,25 @@ import { fetchSensusByUuid } from "../../../services/dataCenter";
 import { showToast } from "../../../services/toast";
 import { maskText, resolveImageUrl } from "../../../utils/text";
 import Sensitive from "../../../components/Sensitive";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import ImageLightbox from "../../../components/ui/ImageLightbox";
+import { ErrorState } from "../../../components/ui/StateView";
+import { usePageTitle } from "../../../hooks/usePageTitle";
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
 interface SensusRecord {
   kode_cari_data?: string;
@@ -42,9 +61,11 @@ interface SensusRecord {
 }
 
 const SensusShowPage = () => {
+  usePageTitle("Detail Data Sensus");
   const { kodeUuid } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const [record, setRecord] = useState<SensusRecord | null>(null);
 
@@ -68,61 +89,49 @@ const SensusShowPage = () => {
     return "-";
   };
 
-  useEffect(() => {
-    const loadRecord = async () => {
-      if (!kodeUuid) {
-        setLoading(false);
-        return;
-      }
+  const loadRecord = useCallback(async () => {
+    if (!kodeUuid) {
+      setLoading(false);
+      return;
+    }
 
-      try {
-        setLoading(true);
-        const response = await fetchSensusByUuid(kodeUuid);
-        setRecord(response?.data ?? response);
-      } catch {
-        showToast("error", "Gagal", "Gagal mengambil detail sensus.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void loadRecord();
+    try {
+      setLoading(true);
+      setLoadError(null);
+      const response = await fetchSensusByUuid(kodeUuid);
+      setRecord(response?.data ?? response);
+    } catch (error: unknown) {
+      const message = getErrorMessage(error, "Gagal mengambil detail sensus.");
+      setLoadError(message);
+      showToast("error", "Gagal", message);
+    } finally {
+      setLoading(false);
+    }
   }, [kodeUuid]);
+
+  useEffect(() => {
+    void loadRecord();
+  }, [loadRecord]);
 
   const imageUrl = resolveImageUrl(record?.img_url);
 
   return (
     <div className="w-full space-y-6 pb-12 print:space-y-4 print:pb-0 print:[color-adjust:exact] print:[-webkit-print-color-adjust:exact]">
-      {/* Lightbox Image Preview Modal */}
-      {isImagePreviewOpen && imageUrl ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-          onClick={() => setIsImagePreviewOpen(false)}
-        >
-          <div
-            className="relative w-full max-w-3xl overflow-hidden rounded-3xl border-2 border-white/20 bg-slate-950 p-2 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-3">
-              <span className="text-xs font-bold text-white/80">
-                Foto Profil Dokumen Sensus
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsImagePreviewOpen(false)}
-                className="rounded-full bg-white/10 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-white/20"
-              >
-                Tutup
-              </button>
-            </div>
-            <img
-              src={imageUrl}
-              alt="Preview foto sensus"
-              className="max-h-[75vh] w-full rounded-2xl object-contain shadow-2xl"
-            />
-          </div>
-        </div>
-      ) : null}
+      <Breadcrumb
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: "Menu Sensus", to: "/digital-data/sensus" },
+          { label: "Detail Sensus" },
+        ]}
+      />
+
+      <ImageLightbox
+        isOpen={isImagePreviewOpen}
+        src={imageUrl}
+        alt="Preview foto profil sensus"
+        caption="Foto Profil Dokumen Sensus"
+        onClose={() => setIsImagePreviewOpen(false)}
+      />
 
       {/* Top Action Nav Bar */}
       <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#cbdcf5] bg-white p-4 shadow-sm dark:border-[#526d82] dark:bg-[#27374d] sm:flex-row sm:items-center sm:justify-between print:hidden">
@@ -159,26 +168,22 @@ const SensusShowPage = () => {
         </div>
       ) : record ? (
         <div className="space-y-6">
-          {/* Executive Portfolio Header Dossier Card */}
-          <div className="relative overflow-hidden rounded-3xl border border-[#578ef5]/50 bg-gradient-to-br from-[#2373f4] via-[#3a83f6] to-[#1b5ecc] p-6 text-white shadow-2xl shadow-[#2373f4]/20 dark:border-[#526d82]/50 dark:from-[#27374d] dark:via-[#2f435c] dark:to-[#1c2736] sm:p-8">
-            <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 left-1/4 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
-            <div className="pointer-events-none absolute bottom-0 right-1/3 h-64 w-64 rounded-full bg-[#65d0f4]/20 blur-3xl" />
-
+          <div className="relative overflow-hidden rounded-2xl border border-blue-900/20 bg-blue-800 p-6 text-white dark:border-slate-700 dark:bg-slate-900 sm:p-8">
             <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center sm:justify-start">
-                {/* Profile Photo Avatar Frame */}
                 <div className="relative shrink-0">
-                  <div className="relative h-32 w-32 overflow-hidden rounded-2xl border-4 border-white/80 bg-white/10 shadow-2xl backdrop-blur-md transition-transform duration-300 hover:scale-105 sm:h-36 sm:w-36">
+                  <div className="relative h-32 w-32 overflow-hidden rounded-2xl border-4 border-white/80 bg-white/10 sm:h-36 sm:w-36">
                     {imageUrl ? (
                       <img
                         src={imageUrl}
                         alt="Foto Profil Sensus"
+                        width={144}
+                        height={144}
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[#2373f4]/40 text-white backdrop-blur-sm">
-                        <FiUser className="text-6xl opacity-75" />
+                      <div className="flex h-full w-full items-center justify-center bg-blue-900/40 text-white">
+                        <FiUser aria-hidden="true" className="text-6xl opacity-75" />
                       </div>
                     )}
                   </div>
@@ -187,10 +192,11 @@ const SensusShowPage = () => {
                     <button
                       type="button"
                       onClick={() => setIsImagePreviewOpen(true)}
-                      className="absolute -bottom-3 -right-3 flex h-10 w-10 items-center justify-center rounded-full border-4 border-[#2373f4] bg-white text-[#2373f4] shadow-lg transition-transform hover:scale-110 dark:border-[#27374d]"
+                      aria-label="Perbesar foto profil sensus"
+                      className="absolute -bottom-3 -right-3 flex h-11 w-11 items-center justify-center rounded-full border-4 border-blue-800 bg-white text-blue-800 shadow-md transition-transform hover:scale-105 dark:border-slate-900"
                       title="Perbesar Foto"
                     >
-                      <FiMaximize2 className="text-sm" />
+                      <FiMaximize2 aria-hidden="true" className="text-sm" />
                     </button>
                   )}
                 </div>
@@ -490,8 +496,14 @@ const SensusShowPage = () => {
             </span>
           </div>
         </div>
+      ) : loadError ? (
+        <ErrorState
+          title="Gagal memuat detail sensus"
+          description={loadError}
+          onRetry={() => void loadRecord()}
+        />
       ) : (
-        <div className="rounded-3xl border-2 border-dashed border-[#cbdcf5] bg-white p-12 text-center shadow-sm dark:border-[#526d82] dark:bg-[#27374d]">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
           <h3 className="text-base font-bold text-slate-900 dark:text-[#dde6ed]">
             Data Sensus Tidak Ditemukan
           </h3>

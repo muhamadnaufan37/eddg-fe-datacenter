@@ -28,17 +28,30 @@ const copyHtaccessPlugin = () => {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), copyHtaccessPlugin(), viteCompression()],
-  // Use absolute base so built assets are referenced from site root.
-  // This avoids requests for ./assets/... under nested client routes
-  // which can cause the server to return index.html (text/html).
-  // base: "/",
-  // build: {
-  //   outDir: "dist",
-  //   assetsDir: "assets",
-  //   rollupOptions: {
-  //     output: {
-  //       manualChunks: undefined,
-  //     },
-  //   },
-  // },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (id.includes("node_modules/motion") || id.includes("node_modules/framer-motion")) {
+            return "vendor-motion";
+          }
+          if (id.includes("node_modules/gsap") || id.includes("node_modules/lenis")) {
+            return "vendor-scroll";
+          }
+          if (id.includes("node_modules/primereact")) {
+            return "vendor-primereact";
+          }
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-router")
+          ) {
+            return "vendor-react";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });

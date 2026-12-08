@@ -1,4 +1,5 @@
-import { Button } from "primereact/button";
+import { FiCalendar } from "react-icons/fi";
+import AccessibleModal from "../../../../../components/ui/AccessibleModal";
 
 interface ModalProps {
   isOpen: boolean;
@@ -15,70 +16,71 @@ export default function HitungTagihanModal({
   tglAkhir,
   tglAkhirSelanjutnya,
 }: ModalProps) {
-  if (!isOpen) return null;
-
   return (
-    <div
-      className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 text-white"
-      onClick={onClose}
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy="hitung-tagihan-title"
+      variant="sheet"
+      maxWidthClass="max-w-md"
+      zIndexClass="z-60"
     >
-      <div
-        className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white rounded-xl w-full max-w-md p-4 animate-fadeIn flex flex-col gap-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Icon */}
-        <div className="w-14 h-14 rounded-full bg-green-100 dark:bg-green-800 flex items-center justify-center mx-auto">
-          <span role="img" aria-label="calculator" className="text-3xl">
-            🧮
-          </span>
+      <div className="flex justify-center pt-3">
+        <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
+      </div>
+
+      <div className="flex flex-col gap-4 p-5 text-slate-900 dark:text-white sm:p-6">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+          <FiCalendar aria-hidden="true" className="h-6 w-6" />
         </div>
 
-        {/* Judul */}
-        <h2 className="text-lg font-semibold text-center">
+        <h2
+          id="hitung-tagihan-title"
+          className="text-center text-lg font-bold text-slate-900 dark:text-white"
+        >
           Hitung Tagihan Selanjutnya
         </h2>
 
-        {/* Deskripsi */}
-        <p className="text-sm text-center">
-          Kendaraan ini dapat dilakukan hitung pajak untuk tagihan tahun
-          selanjutnya.
+        <p className="text-center text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Kendaraan ini dapat dihitung tagihan pajak untuk tahun selanjutnya.
         </p>
 
-        {/* Tanggal */}
-        <div className="flex flex-col sm:flex-row items-stretch justify-between gap-3 border-2 border-gray-700 p-3 rounded-xl">
-          <div className="text-start flex-1">
-            <p className="text-xs">Tgl. Akhir Pajak</p>
-            <p className="font-semibold text-sm">{tglAkhir ?? "-"}</p>
+        <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700 dark:bg-slate-800/60 sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Tgl. Akhir Pajak
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
+              {tglAkhir ?? "-"}
+            </p>
           </div>
-          <div className="text-start flex-1">
-            <p className="text-xs">Tgl. Akhir Pajak Selanjutnya</p>
-            <p className="font-semibold text-sm">
+          <div>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Tgl. Akhir Selanjutnya
+            </p>
+            <p className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
               {tglAkhirSelanjutnya ?? "-"}
             </p>
           </div>
         </div>
 
-        {/* Tombol */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <Button
+        <div className="grid grid-cols-2 gap-3 pt-1">
+          <button
             type="button"
-            className="w-full p-button-sm text-xs"
-            label="Tidak"
-            severity="success"
-            size="small"
             onClick={onClose}
-            outlined
-          />
-          <Button
-            type="submit"
-            className="w-full p-button-sm text-xs"
-            label="Ya, hitung"
-            severity="success"
-            size="small"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Tidak
+          </button>
+          <button
+            type="button"
             onClick={reSubmitInfoPkb}
-          />
+            className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white transition hover:bg-emerald-800"
+          >
+            Ya, hitung
+          </button>
         </div>
       </div>
-    </div>
+    </AccessibleModal>
   );
 }

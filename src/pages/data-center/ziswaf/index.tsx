@@ -35,6 +35,8 @@ import {
 } from "../../../services/ziswaf";
 import DonationTransactionModal from "./DonationTransactionModal";
 import PaymentMethodModal from "./PaymentMethodModal";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 import {
   QRIS_MAX_AMOUNT,
   clearLastDonationOrder,
@@ -89,6 +91,7 @@ const Panel = ({
 );
 
 const ZiswafPage = () => {
+  usePageTitle("ZISWAF Digital");
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const {
@@ -375,6 +378,9 @@ const ZiswafPage = () => {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 pb-8">
+      <Breadcrumb
+        items={[{ label: "Beranda", to: "/" }, { label: "ZISWAF Digital" }]}
+      />
       <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-emerald-700 via-teal-700 to-cyan-800 p-5 text-white shadow-xl shadow-emerald-950/10 sm:p-8 lg:p-10">
         <div className="pointer-events-none absolute -right-14 -top-20 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
         <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-cyan-300/10 blur-3xl" />

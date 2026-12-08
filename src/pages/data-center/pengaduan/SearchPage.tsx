@@ -1,17 +1,20 @@
 import { useState } from "react";
 import { useFormik } from "formik";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import * as Yup from "yup";
 import {
   FiArrowLeft,
-  FiSearch,
   FiMessageSquare,
-  FiUser,
+  FiSearch,
   FiTag,
+  FiUser,
 } from "react-icons/fi";
 import { searchPengaduanData } from "../../../services/dataCenter";
 import { showToast } from "../../../services/toast";
 import { extractArrayResult } from "../../../utils/response";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import { EmptyState, ErrorState } from "../../../components/ui/StateView";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 type PengaduanSearchValues = {
   kontak: string;
@@ -27,8 +30,6 @@ type PengaduanRecord = {
   isi_pengaduan?: string;
   lampiran?: string;
   lampiran_url?: string;
-  ip_address?: string;
-  user_agent?: string;
   nama_kelompok?: string;
   status_pengaduan?: string;
   balasan_admin?: string | null;
@@ -42,6 +43,21 @@ type PengaduanRecord = {
   updated_at?: string;
 };
 
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
 const shouldShowReply = (record: PengaduanRecord) => {
   return !(
     record.dibalas_oleh === null && record.status_pengaduan === "pending"
@@ -49,17 +65,19 @@ const shouldShowReply = (record: PengaduanRecord) => {
 };
 
 const PengaduanSearchPage = () => {
-  const navigate = useNavigate();
+  usePageTitle("Lacak Tiket Pengaduan");
+
   const [isSearching, setIsSearching] = useState(false);
   const [results, setResults] = useState<PengaduanRecord[]>([]);
   const [searched, setSearched] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
 
   const formik = useFormik<PengaduanSearchValues>({
     initialValues: { kontak: "62" },
     validationSchema: Yup.object({
       kontak: Yup.string()
         .required("Kontak wajib diisi")
-        .test("phone", "Format kontak tidak valid", (value) => {
+        .test("phone", "Format kontak tidak valid (contoh: 628123456789)", (value) => {
           if (!value) return false;
           return /^62\d{9,12}$/.test(value);
         }),
@@ -67,6 +85,7 @@ const PengaduanSearchPage = () => {
     onSubmit: async (values) => {
       try {
         setIsSearching(true);
+        setSearchError(null);
         const response = await searchPengaduanData(values);
         const data = extractArrayResult<PengaduanRecord>(response);
         setResults(data);
@@ -86,16 +105,15 @@ const PengaduanSearchPage = () => {
           "Berhasil",
           response?.message ?? "Data pengaduan ditemukan.",
         );
-      } catch (error: any) {
+      } catch (error: unknown) {
+        const message = getErrorMessage(
+          error,
+          "Gagal mencari data pengaduan. Periksa koneksi Anda dan coba lagi.",
+        );
         setResults([]);
         setSearched(true);
-        showToast(
-          "error",
-          "Gagal",
-          error?.response?.data?.message ||
-          error?.message ||
-          "Gagal mencari data pengaduan.",
-        );
+        setSearchError(message);
+        showToast("error", "Gagal", message);
       } finally {
         setIsSearching(false);
       }
@@ -103,72 +121,69 @@ const PengaduanSearchPage = () => {
   });
 
   return (
-    <div className="w-full space-y-8">
-      {/* Modern Startup Header & Spotlight Search */}
-      <div className="relative overflow-hidden rounded-[2rem] bg-white p-8 shadow-2xl shadow-slate-200/50 ring-1 ring-slate-900/5 dark:bg-[#0b1120] dark:shadow-none dark:ring-white/10 sm:p-12">
-        {/* Glow Effects */}
-        <div className="pointer-events-none absolute -left-40 -top-40 h-[30rem] w-[30rem] rounded-full bg-gradient-to-br from-blue-500/30 to-purple-500/30 blur-[100px] dark:from-blue-600/20 dark:to-purple-600/20" />
-        <div className="pointer-events-none absolute -bottom-40 -right-40 h-[30rem] w-[30rem] rounded-full bg-gradient-to-br from-cyan-500/30 to-emerald-500/30 blur-[100px] dark:from-cyan-500/20 dark:to-emerald-500/20" />
+    <div className="w-full space-y-6">
+      <Breadcrumb
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: "Menu Pengaduan", to: "/digital-data/pengaduan" },
+          { label: "Lacak Tiket" },
+        ]}
+      />
 
-        <div className="relative z-10 flex flex-col gap-8 md:flex-row md:items-start md:justify-between">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-700 dark:bg-slate-900 sm:p-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
           <div className="max-w-2xl">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-600 ring-1 ring-inset ring-blue-600/20 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20">
-                <span className="h-2 w-2 rounded-full bg-blue-600 dark:bg-blue-400"></span>
-                Operasional
-              </span>
-              <span className="text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                Pusat Bantuan
-              </span>
-            </div>
-            <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
               Lacak Tiket Pengaduan
             </h1>
-            <p className="mt-4 text-lg font-medium text-slate-600 dark:text-slate-400">
-              Pantau status laporan dan tindak lanjut dari admin secara real-time. Masukkan nomor kontak terdaftar untuk melihat riwayat tiket.
+            <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300 sm:text-base">
+              Pantau status laporan dan balasan admin. Masukkan nomor kontak
+              terdaftar dengan awalan 62 untuk melihat riwayat tiket Anda.
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate("/digital-data/pengaduan")}
-            className="group flex shrink-0 items-center gap-2 rounded-full bg-slate-100 px-5 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-700/80"
+          <Link
+            to="/digital-data/pengaduan"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:border-blue-700 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
           >
-            <FiArrowLeft className="transition group-hover:-translate-x-1" />
-            Kembali
-          </button>
+            <FiArrowLeft aria-hidden="true" />
+            Kembali ke Pengaduan
+          </Link>
         </div>
 
-        {/* Interactive Spotlight Search Input */}
         <form
           onSubmit={formik.handleSubmit}
-          className="group relative z-10 mt-10 max-w-3xl"
+          className="mt-6 max-w-2xl space-y-2"
         >
-          <div className="absolute -inset-1 rounded-[2rem] bg-gradient-to-r from-blue-500 via-cyan-500 to-emerald-500 opacity-20 blur-lg transition-opacity duration-500 group-focus-within:opacity-50 dark:opacity-30 dark:group-focus-within:opacity-70" />
-          <div className="relative flex flex-col rounded-3xl bg-white/90 p-2.5 shadow-2xl backdrop-blur-xl ring-1 ring-slate-900/5 transition-all focus-within:ring-blue-500/50 dark:bg-[#0f172a]/90 dark:ring-white/10 dark:focus-within:ring-blue-500/50 sm:flex-row sm:items-center">
-            <div className="flex-1 px-4 py-3 sm:py-2">
-              <label htmlFor="kontak" className="sr-only">Nomor Kontak</label>
-              <div className="relative flex items-center gap-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition-colors group-focus-within:bg-blue-600 group-focus-within:text-white dark:bg-blue-500/10 dark:text-blue-400 dark:group-focus-within:bg-blue-500 dark:group-focus-within:text-white">
-                  <FiSearch className="text-xl" />
-                </div>
-                <input
-                  id="kontak"
-                  type="text"
-                  {...formik.getFieldProps("kontak")}
-                  placeholder="Ketik nomor kontak (mis: 628...)"
-                  className="w-full bg-transparent outline-none text-slate-900 placeholder:text-slate-400 dark:text-white dark:placeholder:text-slate-500 text-lg sm:text-xl font-bold tracking-wide transition-all"
-                />
-              </div>
+          <label
+            htmlFor="kontak"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-200"
+          >
+            Nomor Kontak Pelapor (awalan 62)
+          </label>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
+            <div className="relative flex-1">
+              <FiSearch
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600 dark:text-slate-300"
+              />
+              <input
+                id="kontak"
+                type="tel"
+                inputMode="numeric"
+                {...formik.getFieldProps("kontak")}
+                placeholder="Contoh: 628123456789"
+                className="min-h-12 w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-4 text-sm font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-500 focus:border-blue-700 focus:bg-white dark:border-slate-700 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-400 dark:focus:border-blue-400"
+              />
             </div>
             <button
               type="submit"
               disabled={isSearching}
-              className="mt-2 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-blue-600 px-8 py-4 text-sm font-bold text-white shadow-lg transition-all hover:scale-[1.02] hover:bg-blue-700 hover:shadow-blue-500/25 disabled:opacity-70 sm:mt-0 sm:w-auto dark:bg-blue-500 dark:hover:bg-blue-400"
+              className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-700 px-6 text-sm font-bold text-white transition hover:bg-blue-800 disabled:opacity-60"
             >
               {isSearching ? (
                 <>
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
                   Mencari...
                 </>
               ) : (
@@ -176,129 +191,146 @@ const PengaduanSearchPage = () => {
               )}
             </button>
           </div>
+
+          {formik.touched.kontak && formik.errors.kontak && (
+            <p
+              role="alert"
+              className="text-xs font-semibold text-rose-700 dark:text-rose-300"
+            >
+              {formik.errors.kontak}
+            </p>
+          )}
         </form>
-        {formik.touched.kontak && formik.errors.kontak && (
-          <p className="relative z-10 mt-3 pl-4 text-sm font-bold text-red-500">
-            {formik.errors.kontak}
-          </p>
-        )}
-      </div>
+      </section>
 
       {searched ? (
-        results.length > 0 ? (
-          <div className="grid gap-8 lg:grid-cols-2">
+        searchError ? (
+          <ErrorState
+            title="Gagal memuat tiket pengaduan"
+            description={searchError}
+            onRetry={() => void formik.submitForm()}
+          />
+        ) : results.length > 0 ? (
+          <div className="grid gap-5 lg:grid-cols-2">
             {results.map((record, index) => {
               const showReply = shouldShowReply(record);
-              const isResolved = record.status_pengaduan?.toLowerCase() === "selesai" || record.status_pengaduan?.toLowerCase() === "resolved";
+              const isResolved =
+                record.status_pengaduan?.toLowerCase() === "selesai" ||
+                record.status_pengaduan?.toLowerCase() === "resolved";
 
               return (
-                <div
+                <article
                   key={`${record.uuid ?? record.id ?? index}`}
-                  className="group relative flex flex-col overflow-hidden rounded-[2rem] bg-white shadow-lg ring-1 ring-slate-900/5 transition-all duration-300 hover:-translate-y-1 hover:scale-[1.01] hover:shadow-2xl hover:shadow-blue-500/10 hover:ring-blue-500/20 dark:bg-[#0f172a] dark:ring-white/10 dark:hover:ring-blue-500/30"
+                  className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-slate-100 p-8 dark:border-slate-800/60">
-                    <div>
-                      <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
-                        <FiTag /> Pengaduan
-                      </div>
-                      <h3 className="text-2xl font-black text-slate-900 dark:text-white line-clamp-2">
+                  <div className="flex flex-col gap-3 border-b border-slate-200 p-5 dark:border-slate-700 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                        <FiTag aria-hidden="true" />
+                        Tiket Pengaduan
+                      </p>
+                      <h2 className="mt-1 line-clamp-2 text-lg font-extrabold text-slate-900 dark:text-white">
                         {record.subjek ?? "Tanpa Subjek"}
-                      </h3>
+                      </h2>
                     </div>
-                    {/* Status Badge */}
+
                     <div className="shrink-0">
                       {isResolved ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-4 py-2 text-xs font-black uppercase tracking-widest text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Selesai
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-200">
+                          Selesai
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-4 py-2 text-xs font-black uppercase tracking-widest text-amber-600 ring-1 ring-inset ring-amber-500/20 dark:bg-amber-500/10 dark:text-amber-400 dark:ring-amber-500/20">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" /> {record.status_pengaduan ?? "Menunggu"}
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                          {record.status_pengaduan ?? "Menunggu"}
                         </span>
                       )}
                     </div>
                   </div>
 
-                  <div className="flex-1 p-8">
-                    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="sm:col-span-2">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                  <div className="flex-1 space-y-5 p-5">
+                    <dl className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                           Nama Lengkap
-                        </p>
-                        <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-200">
+                        </dt>
+                        <dd className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
                           {record.nama_lengkap ?? "-"}
-                        </p>
+                        </dd>
                       </div>
-                      <div className="sm:col-span-2">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                           Kontak
-                        </p>
-                        <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-200">
+                        </dt>
+                        <dd className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
                           {record.kontak ?? "-"}
-                        </p>
+                        </dd>
                       </div>
-                      <div className="sm:col-span-2">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                           Jenis Pengaduan
-                        </p>
-                        <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-200">
+                        </dt>
+                        <dd className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
                           {record.jenis_pengaduan ?? "-"}
-                        </p>
+                        </dd>
                       </div>
-                      <div className="sm:col-span-2">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                      <div>
+                        <dt className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                           Kelompok
-                        </p>
-                        <p className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-200">
+                        </dt>
+                        <dd className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
                           {record.nama_kelompok ?? "-"}
-                        </p>
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
 
-                    <div className="mt-8 rounded-2xl bg-slate-50 p-6 dark:bg-slate-800/40">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    <div className="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
                         Isi Pengaduan
                       </p>
-                      <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-relaxed text-slate-700 dark:text-slate-300">
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-200">
                         {record.isi_pengaduan ?? "-"}
                       </p>
                     </div>
 
                     {showReply && (
-                      <div className="mt-6 rounded-2xl bg-emerald-50 p-6 ring-1 ring-emerald-500/20 dark:bg-emerald-500/10 dark:ring-emerald-500/20">
-                        <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-emerald-200/50 pb-4 dark:border-emerald-800/50">
-                          <p className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
-                            <FiMessageSquare /> Balasan Admin
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-800 dark:bg-emerald-950/30">
+                        <div className="mb-3 flex flex-col gap-1 border-b border-emerald-200 pb-3 dark:border-emerald-800 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="flex items-center gap-1.5 text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                            <FiMessageSquare aria-hidden="true" />
+                            Balasan Admin
                           </p>
-                          <span className="text-xs font-bold text-emerald-600/80 dark:text-emerald-500/80">
+                          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
                             {record.tanggal_dibalas ?? "-"}
                           </span>
                         </div>
-                        <p className="whitespace-pre-wrap text-sm font-bold leading-relaxed text-emerald-900 dark:text-emerald-100">
+                        <p className="whitespace-pre-wrap text-sm font-medium leading-relaxed text-emerald-950 dark:text-emerald-100">
                           {record.balasan_admin ?? "-"}
                         </p>
-                        <div className="mt-5 flex items-center gap-2 text-xs font-bold text-emerald-700/80 dark:text-emerald-400/80">
-                          <FiUser /> {record.dibalas_oleh_user?.nama_lengkap ?? "Admin"}
+                        <div className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                          <FiUser aria-hidden="true" />
+                          {record.dibalas_oleh_user?.nama_lengkap ?? "Admin"}
                         </div>
                       </div>
                     )}
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-[2rem] border-2 border-dashed border-slate-200 bg-white py-20 px-6 text-center dark:border-slate-800 dark:bg-[#0b1120]">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-slate-50 text-slate-300 dark:bg-slate-800/50 dark:text-slate-600">
-              <FiSearch className="text-4xl" />
-            </div>
-            <h3 className="mt-6 text-2xl font-black text-slate-900 dark:text-white">
-              Tidak Ada Tiket
-            </h3>
-            <p className="mt-3 max-w-md text-base font-medium text-slate-500 dark:text-slate-400">
-              Data tiket pengaduan dengan nomor kontak tersebut tidak ditemukan. Silakan periksa kembali nomor Anda.
-            </p>
-          </div>
+          <EmptyState
+            title="Tidak ada tiket ditemukan"
+            description="Belum ada tiket pengaduan untuk nomor kontak tersebut. Pastikan nomor diawali 62 atau buat laporan baru."
+            icon={<FiSearch aria-hidden="true" className="h-6 w-6" />}
+            action={
+              <Link
+                to="/digital-data/pengaduan/eticket"
+                className="inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-5 text-sm font-bold text-white transition hover:bg-blue-800"
+              >
+                Buat E-Ticket Baru
+              </Link>
+            }
+          />
         )
       ) : null}
     </div>

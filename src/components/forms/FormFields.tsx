@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type {
   ChangeEvent,
   InputHTMLAttributes,
@@ -7,6 +7,7 @@ import type {
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
+import type { FormikContextType } from "formik";
 import { getIn, setIn, ErrorMessage, FormikProvider } from "formik";
 import { InputText } from "primereact/inputtext";
 import { InputNumber } from "primereact/inputnumber";
@@ -15,6 +16,7 @@ import { Password } from "primereact/password";
 import { Calendar } from "primereact/calendar";
 import Select from "react-select";
 import type {
+  FilterOptionOption,
   InputActionMeta,
   SingleValue,
   MultiValue,
@@ -97,7 +99,7 @@ const FormikErrorText = ({
       };
 
   return (
-    <FormikProvider value={errorFormik as any}>
+    <FormikProvider value={errorFormik as unknown as FormikContextType<unknown>}>
       <ErrorMessage name={name}>
         {(errorMessage: string) => <p className={fieldError}>{errorMessage}</p>}
       </ErrorMessage>
@@ -266,29 +268,20 @@ export const PhotoField = ({
     | null
     | undefined;
 
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const objectUrl = useMemo(
+    () => (fileValue instanceof File ? URL.createObjectURL(fileValue) : null),
+    [fileValue],
+  );
 
   useEffect(() => {
-    if (!fileValue) {
-      setPreviewUrl(null);
-      return;
-    }
+    if (!objectUrl) return;
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [objectUrl]);
 
-    // Jika file baru dipilih
-    if (fileValue instanceof File) {
-      const objectUrl = URL.createObjectURL(fileValue);
-      setPreviewUrl(objectUrl);
-
-      return () => {
-        URL.revokeObjectURL(objectUrl);
-      };
-    }
-
-    // Jika berasal dari URL backend
-    if (typeof fileValue === "string") {
-      setPreviewUrl(fileValue);
-    }
-  }, [fileValue]);
+  const previewUrl =
+    objectUrl ?? (typeof fileValue === "string" ? fileValue : null);
 
   const selectedName = (() => {
     if (fileValue instanceof File) {
@@ -341,7 +334,9 @@ export const PhotoField = ({
             <img
               src={previewUrl}
               alt={previewLabel}
-              className="h-56 w-full object-cover transition-all duration-300 hover:scale-105"
+              width={640}
+              height={224}
+              className="h-56 w-full object-cover"
             />
           </div>
         )}
@@ -640,7 +635,12 @@ interface PrimeSelectProps extends CommonFieldProps {
   placeholder?: string;
   noOptionsMessage?: string;
   disabled?: boolean;
-  filterOption?: any;
+  filterOption?:
+    | ((
+        option: FilterOptionOption<ReactSelectOption>,
+        inputValue: string,
+      ) => boolean)
+    | null;
   onInputChange?: (
     newValue: string,
     actionMeta: InputActionMeta,

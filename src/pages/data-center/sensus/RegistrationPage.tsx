@@ -19,6 +19,24 @@ import {
 } from "../../../services/dataCenter";
 import { showToast } from "../../../services/toast";
 import { useZiswafCompletion } from "../../../contexts/ZiswafCompletionContext";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import ConfirmDialog from "../../../components/ui/ConfirmDialog";
+import { usePageTitle } from "../../../hooks/usePageTitle";
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "response" in error &&
+    typeof (error as { response?: { data?: { message?: unknown } } }).response
+      ?.data?.message === "string"
+  ) {
+    return (error as { response: { data: { message: string } } }).response.data
+      .message;
+  }
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
 type SensusFormValues = {
   nama_lengkap: string;
@@ -238,19 +256,23 @@ const SensusRegistrationPage = () => {
         );
         helpers.resetForm();
         setActiveStep(0);
-      } catch (error: any) {
+      } catch (error: unknown) {
         showToast(
           "error",
           "Gagal",
-          error?.response?.data?.message ||
-            error?.message ||
-            "Gagal menyimpan registrasi sensus.",
+          getErrorMessage(error, "Gagal menyimpan registrasi sensus."),
         );
       } finally {
         setIsSubmitting(false);
       }
     },
   });
+
+  const { setFieldValue } = formik;
+  const { tmpt_daerah, tmpt_desa, tmpt_kelompok } = formik.values;
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+
+  usePageTitle("Registrasi Sensus");
 
   useEffect(() => {
     const loadPekerjaan = async () => {
@@ -285,16 +307,16 @@ const SensusRegistrationPage = () => {
   }, []);
 
   useEffect(() => {
-    if (!formik.values.tmpt_daerah) {
+    if (!tmpt_daerah) {
       setDesaOptions([]);
       setKelompokOptions([]);
 
-      if (formik.values.tmpt_desa) {
-        formik.setFieldValue("tmpt_desa", "", false);
+      if (tmpt_desa) {
+        void setFieldValue("tmpt_desa", "", false);
       }
 
-      if (formik.values.tmpt_kelompok) {
-        formik.setFieldValue("tmpt_kelompok", "", false);
+      if (tmpt_kelompok) {
+        void setFieldValue("tmpt_kelompok", "", false);
       }
 
       return;
@@ -303,7 +325,7 @@ const SensusRegistrationPage = () => {
     const loadDesa = async () => {
       try {
         setIsLoadingDesa(true);
-        const options = await fetchDesaReference(formik.values.tmpt_daerah);
+        const options = await fetchDesaReference(tmpt_daerah);
         setDesaOptions(options);
       } catch {
         showToast("error", "Gagal", "Gagal memuat referensi desa.");
@@ -314,21 +336,21 @@ const SensusRegistrationPage = () => {
 
     void loadDesa();
 
-    if (formik.values.tmpt_desa) {
-      formik.setFieldValue("tmpt_desa", "", false);
+    if (tmpt_desa) {
+      void setFieldValue("tmpt_desa", "", false);
     }
 
-    if (formik.values.tmpt_kelompok) {
-      formik.setFieldValue("tmpt_kelompok", "", false);
+    if (tmpt_kelompok) {
+      void setFieldValue("tmpt_kelompok", "", false);
     }
-  }, [formik.values.tmpt_daerah]);
+  }, [setFieldValue, tmpt_daerah, tmpt_desa, tmpt_kelompok]);
 
   useEffect(() => {
-    if (!formik.values.tmpt_desa) {
+    if (!tmpt_desa) {
       setKelompokOptions([]);
 
-      if (formik.values.tmpt_kelompok) {
-        formik.setFieldValue("tmpt_kelompok", "", false);
+      if (tmpt_kelompok) {
+        void setFieldValue("tmpt_kelompok", "", false);
       }
 
       return;
@@ -337,7 +359,7 @@ const SensusRegistrationPage = () => {
     const loadKelompok = async () => {
       try {
         setIsLoadingKelompok(true);
-        const options = await fetchKelompokReference(formik.values.tmpt_desa);
+        const options = await fetchKelompokReference(tmpt_desa);
         setKelompokOptions(options);
       } catch {
         showToast("error", "Gagal", "Gagal memuat referensi kelompok.");
@@ -347,7 +369,7 @@ const SensusRegistrationPage = () => {
     };
 
     void loadKelompok();
-  }, [formik.values.tmpt_desa]);
+  }, [setFieldValue, tmpt_desa, tmpt_kelompok]);
 
   const isLastStep = activeStep === steps.length - 1;
 
@@ -382,6 +404,13 @@ const SensusRegistrationPage = () => {
 
   return (
     <div className="w-full space-y-6">
+      <Breadcrumb
+        items={[
+          { label: "Beranda", to: "/" },
+          { label: "Menu Sensus", to: "/digital-data/sensus" },
+          { label: "Registrasi Sensus" },
+        ]}
+      />
       <StepperHeader
         title="Registrasi Sensus"
         description="Form registrasi sensus menggunakan stepper agar lebih mudah dipakai di perangkat mobile. Semua field wajib diisi, kecuali usia menikah dan kriteria pasangan yang bersifat opsional. Pada langkah terakhir, persetujuan penyimpanan dan penggunaan data pribadi wajib dicentang."
@@ -404,8 +433,14 @@ const SensusRegistrationPage = () => {
           </h2>
           <button
             type="button"
-            onClick={() => navigate("/digital-data/sensus")}
-            className="rounded-2xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
+            onClick={() => {
+              if (formik.dirty && !isSubmitting) {
+                setShowLeaveConfirm(true);
+                return;
+              }
+              navigate("/digital-data/sensus");
+            }}
+            className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             ← Kembali
           </button>
@@ -468,7 +503,7 @@ const SensusRegistrationPage = () => {
               formik={formik}
               required
             />
-            <PrimeInputText label="Hoby" name="hoby" formik={formik} required />
+            <PrimeInputText label="Hobi" name="hoby" formik={formik} required />
             <PrimeSelect
               label="Pekerjaan"
               name="pekerjaan"
@@ -636,6 +671,16 @@ const SensusRegistrationPage = () => {
           )}
         </div>
       </form>
+
+      <ConfirmDialog
+        isOpen={showLeaveConfirm}
+        title="Keluar dari registrasi sensus?"
+        description="Data sensus yang sudah Anda isi belum disimpan dan akan hilang jika keluar sekarang."
+        confirmLabel="Ya, keluar"
+        cancelLabel="Lanjut mengisi"
+        onConfirm={() => navigate("/digital-data/sensus")}
+        onCancel={() => setShowLeaveConfirm(false)}
+      />
     </div>
   );
 };

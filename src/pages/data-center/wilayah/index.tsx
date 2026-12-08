@@ -10,7 +10,7 @@ import {
   FiRefreshCw,
   FiSearch,
 } from "react-icons/fi";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import {
   fetchPublicWilayahDetail,
@@ -23,6 +23,8 @@ import {
 } from "../../../services/dataCenter";
 import { resolveImageUrl } from "../../../utils/text";
 import ZiswafShortcut from "../../../components/ZiswafShortcut";
+import Breadcrumb from "../../../components/ui/Breadcrumb";
+import { usePageTitle } from "../../../hooks/usePageTitle";
 
 type SelectedWilayah = {
   type: PublicWilayahType;
@@ -48,7 +50,7 @@ const getWilayahName = (
 };
 
 const WilayahPage = () => {
-  const navigate = useNavigate();
+  usePageTitle("Data Wilayah");
   const [wilayah, setWilayah] = useState<PublicWilayahDaerah[]>([]);
   const [loadingTree, setLoadingTree] = useState(true);
   const [treeError, setTreeError] = useState<string | null>(null);
@@ -222,37 +224,31 @@ const WilayahPage = () => {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5 text-slate-900 dark:text-slate-100">
+      <Breadcrumb
+        items={[{ label: "Beranda", to: "/" }, { label: "Data Wilayah" }]}
+      />
       <ZiswafShortcut />
-      <section className="relative overflow-hidden rounded-[2rem] bg-white p-8 text-slate-900 shadow-2xl shadow-slate-200/50 ring-1 ring-slate-900/5 dark:bg-[#0b1120] dark:text-white dark:shadow-none dark:ring-white/10 sm:p-10">
-        {/* Glow Effects */}
-        <div className="pointer-events-none absolute -left-20 -top-20 h-[20rem] w-[20rem] rounded-full bg-gradient-to-br from-blue-500/20 to-purple-500/20 blur-[80px] dark:from-blue-500/30 dark:to-purple-500/30" />
-        <div className="pointer-events-none absolute -bottom-20 -right-20 h-[20rem] w-[20rem] rounded-full bg-gradient-to-br from-cyan-500/20 to-emerald-500/20 blur-[80px] dark:from-cyan-500/30 dark:to-emerald-500/30" />
-        
-        <div className="relative z-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-700 dark:bg-slate-900 sm:p-8">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div className="max-w-2xl">
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="group mb-8 inline-flex shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 shadow-sm transition hover:bg-slate-100 backdrop-blur-md dark:border-white/10 dark:bg-white/5 dark:text-white dark:hover:bg-white/10"
+            <Link
+              to="/"
+              className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-800 transition hover:border-blue-700 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-blue-400"
             >
-              <FiArrowLeft className="transition group-hover:-translate-x-1" />
-              Kembali
-            </button>
-            <div className="flex items-center gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-blue-600 backdrop-blur-md dark:border-blue-200/20 dark:bg-blue-500/10 dark:text-blue-300">
-                <span className="h-2 w-2 rounded-full bg-blue-500 dark:bg-blue-400"></span>
-                Referensi Wilayah
-              </div>
-            </div>
-            <h1 className="mt-4 text-4xl font-black tracking-tight sm:text-5xl drop-shadow-sm text-slate-900 dark:text-white">
-              Jelajahi Wilayah
+              <FiArrowLeft aria-hidden="true" />
+              Kembali ke Beranda
+            </Link>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-4xl">
+              Data Wilayah
             </h1>
-            <p className="mt-3 max-w-xl text-sm font-medium leading-relaxed text-slate-600 dark:text-white/70">
-              Telusuri struktur data secara berjenjang mulai dari tingkat Daerah hingga Kelompok, serta dapatkan insight spasial mendetail.
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              Telusuri struktur wilayah secara berjenjang mulai dari tingkat
+              Daerah, Desa, hingga Kelompok lengkap dengan alamat dan titik
+              peta.
             </p>
           </div>
-          
-          <div className="grid grid-cols-3 gap-4 rounded-3xl border border-slate-200 bg-white/50 p-5 backdrop-blur-xl sm:gap-6 dark:border-white/10 dark:bg-white/5">
+
+          <div className="grid grid-cols-3 gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/60 sm:gap-6">
             {[
               { label: "Daerah", count: totals.daerah },
               { label: "Desa", count: totals.desa },
@@ -260,12 +256,12 @@ const WilayahPage = () => {
             ].map((item, idx) => (
               <div
                 key={item.label}
-                className={`min-w-16 sm:min-w-20 ${idx > 0 ? "border-l border-slate-200 pl-4 sm:pl-6 dark:border-white/10" : ""}`}
+                className={`min-w-16 sm:min-w-20 ${idx > 0 ? "border-l border-slate-200 pl-4 dark:border-slate-700 sm:pl-6" : ""}`}
               >
-                <p className="text-2xl font-black tabular-nums text-slate-900 sm:text-3xl dark:text-white">
+                <p className="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white sm:text-3xl">
                   {item.count}
                 </p>
-                <p className="mt-1 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-white/50">
+                <p className="mt-0.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {item.label}
                 </p>
               </div>
@@ -290,9 +286,9 @@ const WilayahPage = () => {
                 disabled={loadingTree}
                 aria-label="Muat ulang data wilayah"
                 title="Muat ulang"
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
-                <FiRefreshCw className={loadingTree ? "animate-spin" : ""} />
+                <FiRefreshCw aria-hidden="true" className={loadingTree ? "animate-spin" : ""} />
               </button>
             </div>
             <label className="relative mt-4 block">
@@ -384,12 +380,12 @@ const WilayahPage = () => {
                               current === daerah.id ? null : daerah.id,
                             )
                           }
-                          className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                          className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                         >
                           {isDaerahExpanded ? (
-                            <FiChevronDown />
+                            <FiChevronDown aria-hidden="true" />
                           ) : (
-                            <FiChevronRight />
+                            <FiChevronRight aria-hidden="true" />
                           )}
                         </button>
                       </div>
@@ -433,12 +429,12 @@ const WilayahPage = () => {
                                           current === desa.id ? null : desa.id,
                                         )
                                       }
-                                      className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                                      className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
                                     >
                                       {isDesaExpanded ? (
-                                        <FiChevronDown />
+                                        <FiChevronDown aria-hidden="true" />
                                       ) : (
-                                        <FiChevronRight />
+                                        <FiChevronRight aria-hidden="true" />
                                       )}
                                     </button>
                                   ) : null}
@@ -560,6 +556,8 @@ const WilayahPage = () => {
                 <img
                   src={selectedImage}
                   alt={`Foto ${selectedWilayah.name}`}
+                  width={640}
+                  height={256}
                   className="max-h-64 w-full rounded-lg bg-slate-100 object-cover dark:bg-slate-800"
                 />
               ) : (
@@ -624,6 +622,8 @@ const WilayahPage = () => {
                   <iframe
                     title={`Peta ${selectedWilayah.name}`}
                     src={mapEmbedUrl}
+                    width={600}
+                    height={240}
                     loading="lazy"
                     className="h-52 w-full border-0 sm:h-60"
                   />

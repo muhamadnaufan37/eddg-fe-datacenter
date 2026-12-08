@@ -8,11 +8,13 @@ import {
   FiCreditCard,
   FiExternalLink,
   FiHash,
+  FiPrinter,
   FiRefreshCw,
   FiRepeat,
   FiSmartphone,
   FiX,
 } from "react-icons/fi";
+import AccessibleModal from "../../../components/ui/AccessibleModal";
 import {
   fetchDonation,
   getRetryAfterSeconds,
@@ -361,21 +363,17 @@ const DonationTransactionModal = ({
         : "E-Wallet";
 
   return (
-    <div
-      className="animate-fade-in-backdrop fixed inset-0 z-60 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-sm"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !isSnapOpen) {
-          onClose();
-        }
-      }}
+    <AccessibleModal
+      isOpen
+      onClose={onClose}
+      labelledBy="donation-details-title"
+      disableClose={isSnapOpen}
+      variant="sheet"
+      maxWidthClass="max-w-xl"
+      zIndexClass="z-60"
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="donation-details-title"
-        className="animate-slide-up-sheet max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-b-0 border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
-      >
-        <div className="flex justify-center bg-linear-to-r from-emerald-50 via-teal-50/70 to-cyan-50/60 pt-3 dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-cyan-950/20">
+      <div className="max-h-[92dvh] overflow-y-auto">
+        <div className="print-hide flex justify-center bg-linear-to-r from-emerald-50 via-teal-50/70 to-cyan-50/60 pt-3 dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-cyan-950/20">
           <span className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-600" />
         </div>
         <div className="relative flex items-start justify-between gap-3 overflow-hidden border-b border-emerald-100 bg-linear-to-r from-emerald-50 via-teal-50/70 to-cyan-50/60 px-4 pb-4 pt-3 dark:border-emerald-900/50 dark:from-emerald-950/30 dark:via-teal-950/20 dark:to-cyan-950/20 sm:px-5 sm:pb-5">
@@ -665,6 +663,8 @@ const DonationTransactionModal = ({
                     )}
                     <img
                       src={qrImageUrl}
+                      width={208}
+                      height={208}
                       alt={
                         isEwalletMode
                           ? `QR pembayaran ${ewalletName}`
@@ -865,11 +865,22 @@ const DonationTransactionModal = ({
               </button>
             )}
 
+            {donation.status === "success" && (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="print-hide inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200"
+              >
+                <FiPrinter aria-hidden="true" className="h-4 w-4" />
+                Cetak Bukti
+              </button>
+            )}
+
             {!isAwaitingPayment && (
               <button
                 type="button"
                 onClick={onCreateAnother}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                className="print-hide inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
               >
                 Buat Donasi Lagi
               </button>
@@ -878,7 +889,7 @@ const DonationTransactionModal = ({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 px-4 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="print-hide inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Tutup
             </button>
@@ -893,8 +904,8 @@ const DonationTransactionModal = ({
             </p>
           )}
         </div>
-      </section>
-    </div>
+      </div>
+    </AccessibleModal>
   );
 };
 

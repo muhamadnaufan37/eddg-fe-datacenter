@@ -2,7 +2,7 @@ import React from "react";
 import { useInspectContext } from "../contexts/InspectContext";
 
 interface SensitiveProps {
-  value?: any;
+  value?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
 }
@@ -16,7 +16,7 @@ export default function Sensitive({
 
   if (isInspectOpen) {
     return (
-      <span className={className ?? "italic text-rose-600"}>
+      <span className={className ?? "italic text-rose-700 dark:text-rose-400"}>
         [Disamarkan saat inspeksi]
       </span>
     );
